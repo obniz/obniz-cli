@@ -1,46 +1,19 @@
 import chalk from "chalk";
 import semver from "semver";
-import { PromiseType } from "utility-types";
-import { Operation } from "../../obnizio/operation.js";
-import { OperationSetting } from "../../obnizio/operation_setting.js";
+import type { SerialPortSelect } from "../../../types.js";
+import { getLogger } from "../../logger/index.js";
+import { type Spinner, startSpinner } from "../../spinner.js";
 import { ObnizOsInteractiveSerial } from "../serial/interactive_serial.js";
 
-import { Ora } from "ora";
-import { getOra } from "../../ora-console/getora.js";
-import { getLogger } from "../../logger/index.js";
-import { SerialPortSelect } from "../../../types.js";
-
-const ora = getOra();
-
-export interface ConfigParam {
-  token: string;
-  portname: string;
-  stdout: (text: string) => void;
-  configs: {
-    devicekey: string;
-    config: NetworkConfig | NetworkConfigBefore3_5_0;
-  };
-  via: string;
-  operation?: {
-    operation?: PromiseType<ReturnType<typeof Operation.getByOperationName>>;
-    operationSetting?: PromiseType<
-      ReturnType<typeof OperationSetting.getByIndication>
-    >;
-  };
-}
-
 export type NetworkType =
-  | "wirelesslan"
-  | "wifimesh"
-  | "wiredlan"
-  | "cellularmodule";
+  "wirelesslan" | "wifimesh" | "wiredlan" | "cellularmodule";
 
 export interface NetworkConfig {
   net: NetworkType;
-  wifi?: any;
-  wifimesh?: any;
-  ether?: any;
-  cellular?: any;
+  wifi?: unknown;
+  wifimesh?: unknown;
+  ether?: unknown;
+  cellular?: unknown;
   passkey?: string;
   wifi_channel?: string;
 }
@@ -48,69 +21,60 @@ export interface NetworkConfig {
 export interface NetworkConfigBefore3_5_0 {
   networks: Array<{
     type: "wifi" | "ethernet" | "cellular";
-    settings: {
-      ssid?: string;
-      password?: string;
-      meshid?: string;
-
-      hidden?: boolean;
-      dhcp?: boolean;
-      static_ip?: string;
-      subnetmask?: string;
-      dns?: string;
-      proxy?: boolean;
-      proxy_address?: string;
-      proxy_port?: number;
-    };
+    settings: NetworkSettingsBefore3_5_0;
   }>;
 }
 
-export interface DeviceAndNetworkConfig {
-  deviceConfig: { obnizId: string; devicekey: string };
-  networkConfig: NetworkConfig | NetworkConfigBefore3_5_0;
-}
-export interface OnlyDeviceConfig {
-  deviceConfig: { obnizId: string; devicekey: string };
-  networkConfig: null;
-}
-export interface OnlyNetworkConfig {
-  deviceConfig: null;
-  networkConfig: NetworkConfig | NetworkConfigBefore3_5_0;
+export interface NetworkSettingsBefore3_5_0 {
+  ssid?: string;
+  password?: string;
+  meshid?: string;
+
+  hidden?: boolean;
+  dhcp?: boolean;
+  static_ip?: string;
+  subnetmask?: string;
+  default_gateway?: string;
+  dns?: string;
+  proxy?: boolean;
+  proxy_address?: string;
+  proxy_port?: number;
 }
 
+export interface DeviceKey {
+  obnizId: string;
+  devicekey: string;
+}
+
+/** Writes the device key and the network settings through the serial console of obnizOS. */
 export const execConfig = async (
-  config: DeviceAndNetworkConfig | OnlyDeviceConfig | OnlyNetworkConfig,
+  {
+    deviceConfig,
+    networkConfig,
+  }: {
+    deviceConfig: DeviceKey | null;
+    networkConfig: NetworkConfig | NetworkConfigBefore3_5_0 | null;
+  },
   port: SerialPortSelect,
   usingOperation: boolean,
 ): Promise<{ obnizId: string; version: string } | null> => {
-  // Return if no configs required
-
-  const deviceConfig = config.deviceConfig;
-  const networkConfig = config.networkConfig;
-
   const logger = getLogger();
-
+  let spinner = startSpinner(
+    `Configure: Opening Serial Port ${chalk.green(port.portname)}`,
+  );
   const interactiveSerial = new ObnizOsInteractiveSerial({
     portname: port.portname,
-    stdout: (text: string) => {
+    stdout: (text) => logger.debug(text),
+    progress: (text, { keep } = {}) => {
       logger.debug(text);
-    },
-    onerror: (err: string) => {
-      logger.log(interactiveSerial.totalReceived);
-      throw new Error(`${err}`);
-    },
-    progress: (text: string, option: any = {}) => {
-      logger.debug(text);
-      if (option.keep) {
+      if (keep) {
         spinner.text = text;
       } else {
-        spinner = nextSpinner(spinner, `Configure: ${text}`);
+        spinner.succeed();
+        spinner = startSpinner(`Configure: ${text}`);
       }
     },
   });
-  let spinner = ora(
-    `Configure: Opening Serial Port ${chalk.green(port.portname)}`,
-  ).start();
 
   let info = null;
   try {
@@ -123,8 +87,6 @@ export const execConfig = async (
 
     // config network
     if (networkConfig) {
-      // JSON provided by user
-
       // detect Target obnizOS
       info = await interactiveSerial.detectedObnizOSVersion();
       spinner.succeed(
@@ -135,7 +97,6 @@ export const execConfig = async (
         await execNetworkConfigUpper3_5_0(
           networkConfig as NetworkConfig,
           interactiveSerial,
-          spinner,
         );
       } else {
         if (usingOperation) {
@@ -148,27 +109,21 @@ export const execConfig = async (
         );
       }
     }
-    await interactiveSerial.close();
   } catch (e) {
-    console.log(interactiveSerial.totalReceived);
+    logger.error(interactiveSerial.totalReceived);
     spinner.fail(`Configure: Failed ${e}`);
     throw e;
+  } finally {
+    await interactiveSerial.close();
   }
 
   spinner.succeed(`Configure: Success`);
   return info;
 };
 
-function nextSpinner(spinner: Ora, text: string) {
-  spinner.succeed();
-  spinner = ora(text).start();
-  return spinner;
-}
-
 async function execNetworkConfigUpper3_5_0(
   networkConfig: NetworkConfig,
   interactiveSerial: ObnizOsInteractiveSerial,
-  spinner: Ora,
 ) {
   if ("networks" in networkConfig) {
     throw new Error(
@@ -182,7 +137,7 @@ async function execNetworkConfigUpper3_5_0(
 async function execNetworkConfigUnder3_5_0(
   networkConfig: NetworkConfigBefore3_5_0,
   interactiveSerial: ObnizOsInteractiveSerial,
-  spinner: Ora,
+  spinner: Spinner,
 ) {
   if (!("networks" in networkConfig)) {
     throw new Error(

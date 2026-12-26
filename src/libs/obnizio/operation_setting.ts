@@ -8,11 +8,10 @@ export class OperationSetting {
   };
 
   public static async getList(token: string, operationId: string) {
-    const sdk = getClientSdk(token);
-    const ret = await sdk.getOperationSettings({
-      operationSettingsOperationId: operationId,
-    });
-    return ret?.operationSettings?.edges || [];
+    const { operationSettings } = await getClientSdk(
+      token,
+    ).getOperationSettings({ operationSettingsOperationId: operationId });
+    return operationSettings?.edges ?? [];
   }
 
   public static async getByIndication(
@@ -34,8 +33,7 @@ export class OperationSetting {
   }
 
   public static async updateStatus(token: string, operationSettingId: string) {
-    const sdk = getClientSdk(token);
-    const ret = await sdk.updateOperationSettingStatus({
+    await getClientSdk(token).updateOperationSettingStatus({
       updateStatusOperationSettingOperationSettingId: operationSettingId,
     });
   }

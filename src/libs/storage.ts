@@ -1,41 +1,42 @@
-import fs from "fs";
-import path from "path";
+import fs from "node:fs";
+import path from "node:path";
 import { getAppDataDir } from "./app_data_dir.js";
 
+/** Small values that are kept between runs: the sign-in and the device of a failed os:flash-create. */
 export class Storage {
-  read(): any {
-    let obj = {};
+  read(): Record<string, string | undefined> {
     try {
-      const filepath = path.join(getAppDataDir(), "storage.json");
-      const txt = fs.readFileSync(filepath, { encoding: "utf8" });
-      obj = JSON.parse(txt);
-    } catch (e) {
-      // do nothing
+      return JSON.parse(fs.readFileSync(this.file(), "utf8")) ?? {};
+    } catch (error) {
+      const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
+      if (missing || error instanceof SyntaxError) return {};
+      throw error;
     }
-
-    return obj;
   }
 
-  write(obj: any) {
-    const filepath = path.join(getAppDataDir(), "storage.json");
-    fs.writeFileSync(filepath, JSON.stringify(obj));
+  write(values: Record<string, string | undefined>) {
+    const file = this.file();
+    fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+    // The file holds a token: only its owner may read it, and a run that is stopped halfway
+    // must not leave a broken file.
+    const temporary = `${file}.${process.pid}`;
+    fs.writeFileSync(temporary, JSON.stringify(values), { mode: 0o600 });
+    fs.renameSync(temporary, file);
   }
 
   set(key: string, value: string | null) {
-    const obj = this.read();
-    obj[key] = value;
-    this.write(obj);
+    this.write({ ...this.read(), [key]: value ?? undefined });
   }
 
-  get(key: string) {
+  get(key: string): string | undefined {
     return this.read()[key];
+  }
+
+  private file() {
+    return path.join(getAppDataDir(), "storage.json");
   }
 }
 
-let _storage: Storage | null = null;
-export const getDefaultStorage = () => {
-  if (!_storage) {
-    _storage = new Storage();
-  }
-  return _storage;
-};
+let storage: Storage | null = null;
+
+export const getDefaultStorage = () => (storage ??= new Storage());

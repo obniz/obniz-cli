@@ -1,61 +1,52 @@
-import chalk from "chalk";
-import fs from "fs";
-import path from "path";
-import WiFi from "../../libs/os/wifi/index.js";
-import { Command } from "../arg.js";
+import { z } from "zod";
+import { CliError, ExitCode } from "../../errors.js";
+import { readConfigFile } from "../common/read_config_file.js";
+import { defineCommand, option } from "../define.js";
+import { networkOptions } from "../options.js";
 
-export const ConfigViaWifiCommand = {
-  help: `Configure ObnizOS network via Wi-Fi from devices.
+export const ConfigViaWifiCommand = defineCommand({
+  name: "os:config-via-wifi",
+  summary: "Send network settings to new devices nearby over Wi-Fi",
+  description:
+    "Finds devices in setting mode with the Wi-Fi of this machine and sends the network settings to one after another, until Ctrl+C.",
+  group: "obnizOS:",
+  options: {
+    config: networkOptions.config,
+    duplicate: option(
+      {
+        flags: "--duplicate <true|false>",
+        help: "send again to a device that already got the settings (default: true)",
+        group: "Network settings:",
+      },
+      z
+        .union([z.boolean(), z.stringbool()], {
+          error: "must be true or false",
+        })
+        .default(true),
+    ),
+  },
+  async run({ config, duplicate }, signal) {
+    if (!config) {
+      throw new CliError(
+        "Give the file with the network settings with --config.",
+        ExitCode.Usage,
+      );
+    }
+    const configs = readConfigFile(config);
+    const { default: WiFi } = await import("../../libs/os/wifi/index.js");
 
- [configurations]
- -c --config      configuration file path. If specified obniz-cli proceed settings following file like setting wifi SSID/Password.
-  `,
-  execute(args: any, signal?: AbortSignal): Promise<void> {
-    // eslint-disable-next-line no-async-promise-executor
-    return new Promise(async (resolve, reject) => {
-      let configs: any;
-      // Network Setting
-      const configPath: any = args.c || args.config;
-      if (configPath) {
-        const filepath = path.isAbsolute(configPath)
-          ? configPath
-          : path.join(process.cwd(), configPath);
-        if (!fs.existsSync(filepath)) {
-          throw new Error(`config file ${filepath} does not exist!!`);
-        }
-        const jsonString = fs.readFileSync(filepath, { encoding: "utf8" });
-        let json: any = null;
-        try {
-          json = JSON.parse(jsonString);
-        } catch (e) {
-          console.error(`Can't read config file as json`);
-          throw e;
-        }
-        configs = json;
-      }
-      if (!configs) {
-        // no configuration provided
-        console.log(chalk.red(`No configration found. exit.`));
-        return;
-      }
-
-      const duplicate: boolean = !(args.duplicate === "false");
-
-      signal?.addEventListener("abort", () => {
+    // A program that uses this package can stop it with the signal, and gets control back at once.
+    const aborted = new Promise<void>((resolve) => {
+      const stop = () => {
         console.log("Aborted.");
         resolve();
-      });
-
-      // Init Wi-Fi
-      const wifi = new WiFi({
-        stdout: (text: string) => {
-          process.stdout.write(text);
-        },
-        onerror: (err: any) => {
-          throw new Error(`${err}`);
-        },
-      });
-      await wifi.setNetwork(configs, duplicate, signal);
+      };
+      if (signal?.aborted) stop();
+      signal?.addEventListener("abort", stop, { once: true });
     });
+    await Promise.race([
+      aborted,
+      new WiFi().setNetwork(configs, duplicate, signal),
+    ]);
   },
-} as const satisfies Command;
+});

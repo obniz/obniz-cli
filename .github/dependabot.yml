@@ -1,0 +1,22 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      # One pull request for all small updates. Each major version gets its own.
+      minor-and-patch:
+        update-types: [minor, patch]
+    ignore:
+      # Has to be the version that @9wick/node-web-serial-ponyfill uses.
+      - dependency-name: serialport
+        update-types: ["version-update:semver-major"]
+      # Has to be the oldest Node.js version that package.json allows.
+      - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

@@ -1,0 +1,73 @@
+name: Test
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The oldest version that package.json allows, and the current ones.
+        node: ["22.13", "24", "26"]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm test
+
+      - name: Install the package as a user does
+        run: |
+          npm pack
+          npm install -g ./obniz-cli-*.tgz
+          obniz-cli --version
+          obniz-cli os:ports
+
+      - name: Install it in a project without the packages for USB
+        run: |
+          tarball=$(ls "$PWD"/obniz-cli-*.tgz)
+          cd "$(mktemp -d)"
+          npm init -y
+          npm install --omit=optional "$tarball"
+          npx obniz-cli --version
+          code=0
+          npx obniz-cli os:ports || code=$?
+          test $code -eq 1
+
+  container:
+    runs-on: ubuntu-latest
+    container: node:24-alpine
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - run: npm pack
+      - run: npm install -g ./obniz-cli-*.tgz
+      - run: obniz-cli --version

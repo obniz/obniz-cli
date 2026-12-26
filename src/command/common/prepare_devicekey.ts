@@ -1,46 +1,50 @@
-import { FlashObnizIdArgs } from "../parameters.js";
-import { PrepareToken } from "./prepare_token.js";
+import { CliError, ExitCode } from "../../errors.js";
 import Device from "../../libs/obnizio/device.js";
+import type { DeviceKey } from "../../libs/os/configure/index.js";
+import { PrepareToken } from "./prepare_token.js";
 
-export const PrepareDevicekey = async (
-  input: FlashObnizIdArgs,
-): Promise<{ obnizId: string; devicekey: string } | null> => {
-  const devicekeyInput = input.d || input.devicekey;
-  const obnizIdInput = input.i || input.id || input.obniz_id;
-
-  if (!devicekeyInput && !obnizIdInput) {
-    return null;
+/** The device key that is given, or the one of the given obnizID. Null when none is given. */
+export const PrepareDevicekey = async (input: {
+  devicekey?: string;
+  id?: string;
+  obniz_id?: string;
+  token?: string;
+}): Promise<DeviceKey | null> => {
+  if (input.devicekey) {
+    const parts = input.devicekey.split("&");
+    if (parts.length !== 2) {
+      throw new CliError(
+        `Invalid devicekey format. It looks like "00000000&abcdefg" and needs the quotes.`,
+        ExitCode.Usage,
+      );
+    }
+    return { obnizId: parts[0], devicekey: input.devicekey };
   }
 
-  if (devicekeyInput) {
-    const splited = devicekeyInput.split("&");
-    if (splited.length !== 2) {
-      throw new Error(`Invalid devicekey format`);
-    }
-    return {
-      obnizId: splited[0],
-      devicekey: devicekeyInput,
-    };
-  }
+  const obnizId = input.id || input.obniz_id;
+  if (!obnizId) return null;
 
-  if (obnizIdInput) {
-    // ログインが必要
-    const token = await PrepareToken(input);
-    if (!(await Device.checkReadPermission(token))) {
-      throw new Error(`Your token is not permitted to be read the device`);
-    }
-    const device = await Device.get(token, obnizIdInput);
-    if (!device) {
-      throw new Error(`device ${obnizIdInput} was not found in your devices.`);
-    }
-    if (!device.devicekey) {
-      throw new Error(`device ${obnizIdInput} has no devicekey.`);
-    }
-
-    return {
-      obnizId: obnizIdInput,
-      devicekey: device.devicekey,
-    };
+  const token = PrepareToken(input);
+  if (!(await Device.checkReadPermission(token))) {
+    throw new CliError(
+      `Your sign-in or API key does not have the permission to read devices.`,
+      ExitCode.Auth,
+    );
   }
-  return null;
+  const device = await findDevice(token, obnizId);
+  if (!device.devicekey) {
+    throw new CliError(`device ${obnizId} has no devicekey.`);
+  }
+  return { obnizId, devicekey: device.devicekey };
+};
+
+export const findDevice = async (token: string, obnizId: string) => {
+  const device = await Device.get(token, obnizId);
+  if (!device) {
+    throw new CliError(
+      `device ${obnizId} was not found in your devices.`,
+      ExitCode.NotFound,
+    );
+  }
+  return device;
 };

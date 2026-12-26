@@ -1,92 +1,62 @@
-import { DefaultParams } from "../../defaults.js";
-import { SerialGuess } from "../../libs/os/serial/guess.js";
-
 import chalk from "chalk";
-import inquirer from "inquirer";
-import { serial } from "@9wick/node-web-serial-ponyfill";
-import { SerialPortSelect } from "../../types.js";
+import { DefaultParams } from "../../defaults.js";
+import { CliError, ExitCode } from "../../errors.js";
 import { getLogger } from "../../libs/logger/index.js";
-import { PortArgs } from "../parameters.js";
+import { SerialGuess } from "../../libs/os/serial/guess.js";
+import type { SerialPortInfo, SerialPortSelect } from "../../types.js";
+import { canAsk, select } from "./prompt.js";
 
-export const PreparePort = async (
-  portArgs: PortArgs,
-): Promise<SerialPortSelect> => {
-  const baudInput = portArgs.b || portArgs.baud;
-  const portnameInput = portArgs.p || portArgs.port;
-
-  const logger = getLogger();
-  if (!portnameInput) {
-    logger.log(chalk.yellow(`No serial port specified.`));
-  }
-
-  const autoChoose = portnameInput === "AUTO";
-  const userInputPortname = autoChoose ? undefined : portnameInput;
-
-  const ports = await serial.listPorts();
-  // display port list
-  // const ports: SerialPort.PortInfo[] = await SerialPort.list();
-  // Specified. check ports
-
-  let selectedPortname: string | null = null;
-  if (userInputPortname && (await isExistPort(userInputPortname))) {
-    selectedPortname = userInputPortname;
-  } else {
-    const guessedPortname = (await SerialGuess()).portname;
-    if (autoChoose && guessedPortname) {
-      selectedPortname = guessedPortname;
-    } else {
-      const list = ports.map((p) => {
-        const info = (p as any).info_;
-        return { path: info.path, manufacturer: info.man };
-      });
-      selectedPortname = await selectPort(list, guessedPortname);
-    }
-  }
-
-  const baud = baudInput ? parseInt(baudInput) : DefaultParams.BAUD;
-
-  logger.log(
-    `Serial Port: decided ${chalk.green(selectedPortname)} baudrate ${baud}`,
+export const PreparePort = async (input: {
+  port?: string;
+  baud?: number;
+}): Promise<SerialPortSelect> => {
+  const portname = await choosePort(input.port);
+  const baud = input.baud ?? DefaultParams.BAUD;
+  getLogger().log(
+    `Serial Port: decided ${chalk.green(portname)} baudrate ${baud}`,
   );
-
-  return {
-    portname: selectedPortname,
-    baud,
-  };
+  return { portname, baud };
 };
 
-async function isExistPort(portname: string) {
-  const ports = await serial.listPorts();
-  for (const port of ports) {
-    const info = (port as any).info_;
-    if (info.path === portname) {
-      return true;
-    }
+async function choosePort(wanted: string | undefined): Promise<string> {
+  const { portname: guessed, ports } = await SerialGuess();
+  if (ports.length === 0) {
+    throw new CliError(
+      "No serial port was found. Connect the device, and check the cable and the driver.",
+      ExitCode.NotFound,
+    );
   }
-  return false;
-}
 
-async function selectPort(
-  ports: Array<{ path: string; manufacturer?: string }>,
-  defaultValue: any,
-): Promise<string> {
-  const portNames = [];
-  for (let i = 0; i < ports.length; i++) {
-    const port = ports[i];
-    portNames.push({
-      name: `${port.path}${port.manufacturer ? ` (${port.manufacturer})` : ``}`,
+  let problem: string;
+  let exitCode: ExitCode = ExitCode.NotFound;
+  if (!wanted) {
+    problem = `No serial port specified.`;
+    exitCode = ExitCode.Usage;
+  } else if (wanted === "AUTO") {
+    if (guessed) return guessed;
+    problem = `None of the serial ports looks like an obniz device.`;
+  } else {
+    if (ports.some((port) => port.path === wanted)) return wanted;
+    problem = `The serial port ${wanted} was not found.`;
+  }
+
+  if (!canAsk()) {
+    const list = ports.map((port) => `\n  ${describePort(port)}`).join("");
+    throw new CliError(
+      `${problem} Choose one with --port, or AUTO to find one:${list}`,
+      exitCode,
+    );
+  }
+  getLogger().log(chalk.yellow(problem));
+  return await select({
+    message: "Serial Ports available on your machine",
+    choices: ports.map((port) => ({
+      name: describePort(port),
       value: port.path,
-    });
-  }
-
-  const answer = await inquirer.prompt([
-    {
-      type: "list",
-      name: "port",
-      message: "Serial Ports available on your machine",
-      choices: portNames,
-      default: defaultValue,
-    },
-  ]);
-  return answer.port;
+    })),
+    default: guessed,
+  });
 }
+
+export const describePort = ({ path, manufacturer }: SerialPortInfo) =>
+  manufacturer ? `${path} (${manufacturer})` : path;

@@ -1,79 +1,74 @@
-import {
-  NetworkConfig,
-  NetworkConfigBefore3_5_0,
-} from "../../libs/os/configure/index.js";
+import { CliError, ExitCode } from "../../errors.js";
 import { Operation } from "../../libs/obnizio/operation.js";
 import { OperationSetting } from "../../libs/obnizio/operation_setting.js";
+import type { NetworkConfig } from "../../libs/os/configure/index.js";
 import { PrepareToken } from "./prepare_token.js";
 
+export interface OperationWork {
+  token: string;
+  operationSettingId: string;
+  networkConfig: NetworkConfig;
+}
+
+/** Finds the indication to work on. Null when no operation is given. */
 export const PrepareConfigFromOperation = async (input: {
   operation?: string;
   indication?: string;
   token?: string;
-}): Promise<{
-  config: NetworkConfig | NetworkConfigBefore3_5_0;
-  token: string;
-  operation: {
-    operation: Awaited<ReturnType<(typeof Operation)["getByOperationName"]>>;
-    operationSetting: Awaited<
-      ReturnType<(typeof OperationSetting)["getByIndication"]>
-    >;
-  };
-} | null> => {
-  const operationName: string | null = input.operation || null;
-  const indicationName: string | null = input.indication || null;
-  if (operationName && !indicationName) {
-    throw new Error(
+}): Promise<OperationWork | null> => {
+  const { operation: operationName, indication: indicationName } = input;
+  if (!operationName && !indicationName) return null;
+  if (!operationName || !indicationName) {
+    throw new CliError(
       "If you want to use operation, set both param of operation and indication.",
-    );
-  } else if (!operationName && indicationName) {
-    throw new Error(
-      "If you want to use operation, set both param of operation and indication.",
-    );
-  } else if (!operationName || !indicationName) {
-    // &&でもいいが、type specifyのために||を使用
-    return null;
-  }
-
-  const token = await PrepareToken(input);
-
-  if (!(await Operation.checkPermission(token))) {
-    throw new Error(
-      `You dont have permission to use operation. Please run 'obniz-cli signin' or set --token param`,
+      ExitCode.Usage,
     );
   }
-  const op = await Operation.getByOperationName(token, operationName);
-  if (!op || !op.node) {
-    throw new Error(`Operation not found  '${operationName}'`);
-  }
 
-  Operation.checkCanWriteFromCli(op);
-  const ops =
-    indicationName === "next"
-      ? await OperationSetting.getFirstTodoOrWipOne(token, op.node.id || "")
-      : await OperationSetting.getByIndication(
-          token,
-          op.node.id || "",
-          indicationName,
-        );
+  const token = PrepareToken(input);
+  await checkOperationPermission(token);
+  const operation = await findOperation(token, operationName);
+  Operation.checkCanWriteFromCli(operation);
 
-  if (!ops || !ops.node) {
-    if (indicationName === "next") {
-      throw new Error(`Todo indication not found`);
-    } else {
-      throw new Error(`Indication not found  '${indicationName}'`);
-    }
+  const next = indicationName === "next";
+  const setting = next
+    ? await OperationSetting.getFirstTodoOrWipOne(token, operation.node.id)
+    : await OperationSetting.getByIndication(
+        token,
+        operation.node.id,
+        indicationName,
+      );
+  if (!setting?.node) {
+    throw new CliError(
+      next
+        ? `Todo indication not found`
+        : `Indication not found  '${indicationName}'`,
+      ExitCode.NotFound,
+    );
   }
-  if (ops.node.status === 2) {
-    throw new Error(`Indication already finished  '${indicationName}'`);
+  if (setting.node.status === OperationSetting.status.Finished) {
+    throw new CliError(`Indication already finished  '${indicationName}'`);
   }
 
   return {
-    config: JSON.parse(ops.node.networkConfigs),
     token,
-    operation: {
-      operation: op,
-      operationSetting: ops,
-    },
+    operationSettingId: setting.node.id,
+    networkConfig: JSON.parse(setting.node.networkConfigs),
   };
+};
+
+export const checkOperationPermission = async (token: string) => {
+  if (await Operation.checkPermission(token)) return;
+  throw new CliError(
+    "You don't have the permission for facilities, which operations need. Run 'obniz-cli signin' again, or use an API key that has it.",
+    ExitCode.Auth,
+  );
+};
+
+export const findOperation = async (token: string, name: string) => {
+  const operation = await Operation.getByOperationName(token, name);
+  if (!operation?.node) {
+    throw new CliError(`Operation not found  '${name}'`, ExitCode.NotFound);
+  }
+  return { ...operation, node: operation.node };
 };

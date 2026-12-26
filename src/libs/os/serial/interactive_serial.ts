@@ -1,42 +1,47 @@
 import chalk from "chalk";
 import semver from "semver";
-
-import { SerialPort } from "serialport";
-import { NetworkConfig } from "../configure/index.js";
+import type { SerialPort } from "serialport";
+import { loadSerialPort } from "../../usb.js";
+import { wait } from "../../wait.js";
+import type {
+  NetworkConfig,
+  NetworkSettingsBefore3_5_0,
+} from "../configure/index.js";
 
 const baudRate = 115200;
 
+interface InteractiveSerialOptions {
+  portname: string;
+  /** Everything that the device sends. */
+  stdout: (text: string) => void;
+  progress: (text: string, options?: { keep?: boolean }) => void;
+}
+
 export class ObnizOsInteractiveSerial {
   public portname: string;
-  public stdout: any;
-  public onerror: any;
-  public progress: any;
+  public stdout: InteractiveSerialOptions["stdout"];
+  public progress: InteractiveSerialOptions["progress"];
   public serialport: SerialPort | undefined;
 
   public totalReceived = "";
 
-  private _recvCallback: any;
+  private _recvCallback: (() => void) | null = null;
 
-  constructor(obj: {
-    portname: string;
-    stdout: any;
-    onerror: any;
-    progress: any;
-  }) {
+  constructor(obj: InteractiveSerialOptions) {
     this.portname = obj.portname;
     this.stdout = obj.stdout;
-    this.onerror = obj.onerror;
     this.progress = obj.progress;
   }
 
   public async open() {
+    const SerialPort = await loadSerialPort();
     return new Promise<void>((resolve, reject) => {
       this.serialport = new SerialPort({ path: this.portname, baudRate });
 
       this.serialport.on("open", () => {
         // open logic
         this.serialport?.set({ rts: false, dtr: false });
-        this.serialport?.on("readable", async () => {
+        this.serialport?.on("readable", () => {
           const received = this.serialport?.read()?.toString("utf-8") || "";
           this.totalReceived += received;
           this.stdout(received);
@@ -48,107 +53,55 @@ export class ObnizOsInteractiveSerial {
       });
 
       this.serialport.on("error", (err) => {
+        this.stdout(`${err}`);
         reject(err);
-        if (this.onerror) {
-          this.onerror(err);
-        }
       });
     });
   }
 
   public async close() {
-    return new Promise<void>((resolve, reject) => {
-      this.serialport?.close(() => {
-        resolve();
-      });
-    });
+    const serialport = this.serialport;
+    if (!serialport?.isOpen) return;
+    await new Promise<void>((resolve) => serialport.close(() => resolve()));
   }
 
   public clearReceived() {
     this.totalReceived = "";
   }
-  /**
-   *
-   */
+  /** Restarts the device. */
   public async reset() {
+    await this.setSignals({ dtr: false, rts: false });
+    await this.setSignals({ dtr: false, rts: true });
+    await wait(100);
+    await this.setSignals({ dtr: false, rts: false });
+  }
+
+  private async setSignals(signals: { dtr: boolean; rts: boolean }) {
     await new Promise<void>((resolve, reject) => {
-      // リセット時にはクリアする
-      this.serialport?.set(
-        {
-          dtr: false,
-          rts: false,
-        },
-        (e) => {
-          if (e) {
-            reject(e);
-            return;
-          }
-          resolve();
-        },
-      );
-    });
-    await new Promise<void>((resolve, reject) => {
-      this.serialport?.set(
-        {
-          dtr: false,
-          rts: true,
-        },
-        (e) => {
-          if (e) {
-            reject(e);
-            return;
-          }
-          resolve();
-        },
-      );
-    });
-    await new Promise<void>((resolve, reject) => {
-      setTimeout(resolve, 100);
-    });
-    await new Promise<void>((resolve, reject) => {
-      // リセット時にはクリアする
-      this.serialport?.set(
-        {
-          dtr: false,
-          rts: false,
-        },
-        (e) => {
-          if (e) {
-            reject(e);
-            return;
-          }
-          resolve();
-        },
+      this.serialport?.set(signals, (error) =>
+        error ? reject(error) : resolve(),
       );
     });
   }
 
-  public async waitFor(key: string, timeout: number | undefined = 20 * 1000) {
-    return await new Promise<void>((resolve, reject) => {
-      let timeoutTimer: null | ReturnType<typeof setTimeout> = setTimeout(
-        () => {
-          check();
-          this._recvCallback = null;
-          reject(new Error(`Timeout. waiting for ${key}`));
-        },
-        timeout,
-      );
-
-      const check = () => {
-        if (this.totalReceived.indexOf(`${key}`) >= 0) {
-          if (timeoutTimer) {
-            clearTimeout(timeoutTimer);
-            timeoutTimer = null;
-          }
-          this._recvCallback = null;
-          resolve();
-        }
-      };
-
+  /** Waits until the device has sent the text. Only one wait can run at a time. */
+  public async waitFor(key: string | RegExp, timeout = 20 * 1000) {
+    const received = () =>
+      typeof key === "string"
+        ? this.totalReceived.includes(key)
+        : key.test(this.totalReceived);
+    await new Promise<void>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        this._recvCallback = null;
+        reject(new Error(`Timeout. waiting for ${key}`));
+      }, timeout);
       this._recvCallback = () => {
-        check();
+        if (!received()) return;
+        clearTimeout(timer);
+        this._recvCallback = null;
+        resolve();
       };
-      check();
+      this._recvCallback();
     });
   }
 
@@ -158,39 +111,35 @@ export class ObnizOsInteractiveSerial {
       try {
         await this.waitFor(`obniz ver:`, 3 * 1000);
         await this.waitFor(`obniz id:`, 3 * 1000);
+        await wait(100); // the rest of the line may still be on its way
 
         const verLine = this._searchLine("obniz ver:");
-        let version = "0.0.0";
         if (!verLine) {
           throw new Error(
             `Failed to check obnizOS version. Subsequent flows can be failed.`,
           );
         }
-        version = semver.clean(verLine.split("obniz ver: ")[1]) || "";
+        const version = semver.clean(verLine.split("obniz ver: ")[1]) || "";
 
         const obnizIDLine = this._searchLine("obniz id:");
         if (!obnizIDLine) {
           throw new Error();
         }
-        const obnizId = obnizIDLine.split("obniz id: ")[1];
+        const obnizId = obnizIDLine.split("obniz id: ")[1].trim();
         return {
           version,
           obnizId,
         };
-      } catch (e) {
+      } catch {
         ++tryCount;
         if (tryCount <= 2) {
           await this.reset(); // force print DeviceKey
-          await new Promise((resolve, reject) => {
-            setTimeout(resolve, 2 * 1000);
-          });
-          if (this.progress) {
-            this.progress(
-              chalk.yellow(
-                `Could you reset your device? Can you press reset button?`,
-              ),
-            );
-          }
+          await wait(2 * 1000);
+          this.progress(
+            chalk.yellow(
+              `Could you reset your device? Can you press reset button?`,
+            ),
+          );
         } else if (tryCount === 3) {
           this.progress(
             chalk.yellow(`Seems bad. Trying ReOpening Serial Port`),
@@ -213,23 +162,21 @@ export class ObnizOsInteractiveSerial {
       try {
         await this.waitFor(`Press 's' to setting mode`, 3 * 1000);
         break;
-      } catch (e) {
+      } catch {
         ++tryCount;
         if (tryCount <= 2) {
           await this.reset(); // force print DeviceKey
-          await new Promise((resolve, reject) => {
-            setTimeout(resolve, 2 * 1000);
-          });
-          if (this.progress) {
-            this.progress(
-              chalk.yellow(
-                `Could you reset your device? Can you press reset button?`,
-              ),
-            );
-          }
+          await wait(2 * 1000);
+          this.progress(
+            chalk.yellow(
+              `Could you reset your device? Can you press reset button?`,
+            ),
+          );
         } else if (tryCount === 3) {
-          chalk.yellow(`Seems bad. Trying ReOpening Serial Port`),
-            await this._tryCloseOpenSerial();
+          this.progress(
+            chalk.yellow(`Seems bad. Trying ReOpening Serial Port`),
+          );
+          await this._tryCloseOpenSerial();
         } else {
           // TimedOut
           throw new Error(`Timed out. Target device seems not in normal mode.`);
@@ -244,12 +191,12 @@ export class ObnizOsInteractiveSerial {
   public async enterMenuMode() {
     this.clearReceived();
     let i = 0;
-    while (1) {
+    while (true) {
       try {
         this.send(`menu`);
         await this.waitFor("Input number >>", 3 * 1000);
         return;
-      } catch (e) {
+      } catch {
         // do nothing
       }
 
@@ -261,9 +208,7 @@ export class ObnizOsInteractiveSerial {
         keep: true,
       });
       await this.reset();
-      await new Promise((resolve, reject) => {
-        setTimeout(resolve, 3 * 1000);
-      });
+      await wait(3 * 1000);
     }
   }
 
@@ -285,9 +230,7 @@ export class ObnizOsInteractiveSerial {
    */
   public async setDeviceKey(devicekey: string) {
     const obnizid = devicekey.split("&")[0];
-    if (this.progress) {
-      this.progress(`Setting Devicekey obnizID=${chalk.green(obnizid)}`);
-    }
+    this.progress(`Setting Devicekey obnizID=${chalk.green(obnizid)}`);
     let tryCount = 0;
     while (true) {
       if (this.totalReceived.indexOf(`obniz id: `) >= 0) {
@@ -295,13 +238,11 @@ export class ObnizOsInteractiveSerial {
           this.totalReceived.indexOf(`obniz id: ${obnizid}`) >= 0 ||
           this.totalReceived.indexOf(`obniz id:  ${obnizid}`) >= 0
         ) {
-          if (this.progress) {
-            this.progress(
-              chalk.yellow(
-                `This device is already configured as obnizID ${obnizid}`,
-              ),
-            );
-          }
+          this.progress(
+            chalk.yellow(
+              `This device is already configured as obnizID ${obnizid}`,
+            ),
+          );
           return;
         } else {
           throw new Error(
@@ -312,15 +253,13 @@ export class ObnizOsInteractiveSerial {
       this.send(`\n`);
       try {
         await this.waitFor("DeviceKey", 3 * 1000);
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        await wait(1000);
         break;
-      } catch (e) {
+      } catch {
         ++tryCount;
         if (tryCount <= 5) {
           await this.reset(); // force print DeviceKey
-          await new Promise((resolve, reject) => {
-            setTimeout(resolve, 2 * 1000);
-          });
+          await wait(2 * 1000);
           this.progress(
             chalk.yellow(
               `Failed Setting devicekey ${tryCount} times. Device seems not launched. Reset the connected device to wake up as Normal Mode`,
@@ -328,10 +267,13 @@ export class ObnizOsInteractiveSerial {
             { keep: true },
           );
         } else if (tryCount === 6) {
-          chalk.yellow(
-            `Failed Setting devicekey ${tryCount} times. Device seems not launched. Trying ReOpening Serial Port`,
-          ),
-            await this._tryCloseOpenSerial();
+          this.progress(
+            chalk.yellow(
+              `Failed Setting devicekey ${tryCount} times. Device seems not launched. Trying ReOpening Serial Port`,
+            ),
+            { keep: true },
+          );
+          await this._tryCloseOpenSerial();
         } else {
           // TimedOut
           throw new Error(
@@ -342,15 +284,14 @@ export class ObnizOsInteractiveSerial {
     }
     this.send(`${devicekey}\n`);
     try {
-      await Promise.race([
-        this.waitFor(`obniz id: ${obnizid}`, 10 * 1000),
-        this.waitFor(`obniz id:  ${obnizid}`, 10 * 1000),
-      ]);
-    } catch (e) {
+      // One or two spaces, depending on the version of obnizOS.
+      await this.waitFor(new RegExp(`obniz id: {1,2}${obnizid}`), 10 * 1000);
+    } catch {
       throw new Error(
         `Written obniz id not confirmed. maybe success otherwise failed.`,
       );
     }
+    await wait(1000); // time to save the key before the restart
     await this.reset();
   }
 
@@ -359,15 +300,11 @@ export class ObnizOsInteractiveSerial {
    * @param json
    */
   public async setAllFromMenu(json: NetworkConfig) {
-    if (this.progress) {
-      this.progress(`Entering menu`);
-    }
+    this.progress(`Entering menu`);
     await this.enterMenuMode();
 
     // select json menu
-    if (this.progress) {
-      this.progress(`Selecting menu`);
-    }
+    this.progress(`Selecting menu`);
     this.clearReceived();
     this.send(`2`); // Configure all from data
     this.send(`\n`);
@@ -375,9 +312,7 @@ export class ObnizOsInteractiveSerial {
     await this.waitFor("Input text >>", 10 * 1000);
 
     // send json
-    if (this.progress) {
-      this.progress(`Sending JSON`);
-    }
+    this.progress(`Sending JSON`);
     this.clearReceived();
     this.send(JSON.stringify(json));
     this.send("\n");
@@ -391,9 +326,7 @@ export class ObnizOsInteractiveSerial {
    * @param type
    */
   public async setNetworkType(type: "wifi" | "ethernet" | "cellular") {
-    if (this.progress) {
-      this.progress(`Setting Network Type`);
-    }
+    this.progress(`Setting Network Type`);
     await this.waitForSettingMode();
     await this.waitFor("Input char >>", 10 * 1000);
     this.clearReceived();
@@ -414,22 +347,18 @@ export class ObnizOsInteractiveSerial {
    * Setting WiFi
    * @param obj
    */
-  public async setWiFi(setting: any) {
-    if (this.progress) {
-      this.progress(`Setting Wi-Fi`);
-    }
+  public async setWiFi(setting: NetworkSettingsBefore3_5_0) {
+    this.progress(`Setting Wi-Fi`);
     let version = "";
     try {
       const info = await this.detectedObnizOSVersion();
       version = info.version;
-    } catch (e) {
-      if (this.progress) {
-        this.progress(
-          chalk.yellow(
-            "Failed to check obnizOS version. Subsequent flows can be failed.",
-          ),
-        );
-      }
+    } catch {
+      this.progress(
+        chalk.yellow(
+          "Failed to check obnizOS version. Subsequent flows can be failed.",
+        ),
+      );
     }
 
     if (semver.satisfies(version, ">=3.4.2")) {
@@ -530,9 +459,7 @@ export class ObnizOsInteractiveSerial {
     }
 
     await this.waitFor("Wi-Fi Connecting SSID", 10 * 1000);
-    if (this.progress) {
-      this.progress(chalk.green("Suceeded"));
-    }
+    this.progress(chalk.green("Suceeded"));
   }
 
   private async _tryCloseOpenSerial() {

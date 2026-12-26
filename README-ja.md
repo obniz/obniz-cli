@@ -1,299 +1,205 @@
 # obniz-cli
 
-obniz-cliはESP32へ obnizOSを書き込んだり、クラウド上にobnizIDを生成したり、Wi-Fiなどの設定を自動で行うためのコマンドラインツールです。
-1台の生成から数千台のobnizOS搭載のデバイスを一気に生産するのに利用できます。
+[English](./README.md)
 
-obnizについてはこちら [https://obniz.com/](https://obniz.com/)
+obniz-cli は、ESP32 などのデバイスへの obnizOS の書き込み、obniz Cloud でのデバイスの作成、Wi-Fi などのネットワーク設定を行うコマンドラインツールです。1 台だけの設定から、数千台をまとめて生産する場合まで使えます。
 
-以下はクラウド上にobnizIDを生成し、obnizOSも書き込んだ上で`wifi-config.json`にあるwifi設定まで書き込む例です。
+obniz について: https://obniz.com/
+
+次の例では、obniz Cloud にデバイスを作成し、つないだハードウェアに obnizOS とデバイスキーを書き込み、`wifi-config.json` の Wi-Fi 設定まで済ませます。
 
 ```shell
 obniz-cli os:flash-create -p AUTO --config ./wifi-config.json
 ```
 
-以下の環境での動作を確認しています。
-
-- Nodejs12 (MacOS 10.15 / Windows 10)
-
-## 利用方法
-
-call with `--help`
-
-```shell
-$ obniz-cli --help
-
-USAGE
-  $ obniz-cli [COMMAND]
-
-COMMANDS
-
-  signin              Signin to obniz cloud.
-  signout             Signout
-
-  user:info           Show current Logged in user
-
-  os:flash-create     Flashing and configure target device and registrate it on your account on obnizCloud.
-  os:flash            Flashing and configure target device.
-  os:config           Configure obnizOS flashed device.
-  os:config-via-wifi  Configure ObnizOS network via Wi-Fi from devices.
-  os:erase            Fully erase a flash on target device.
-  os:list             List of available obnizOS for specified hardware
-  os:ports            Getting serial ports on your machine.
-
-  operation:list      List of available operations.
-  operation:info      Show operation info.
-
-```
-
-Each command may respond to help
-
-```shell
-$obniz-cli os:flash --help
-
-Usage for
-$obniz-cli os:flash
-
-Flash obnizOS and configure it
-
-[serial setting]
- -p --port      serial port path to flash.If not specified, the port list will be displayed.
- -b --baud      flashing baud rate. default to 1500000
-
-[flashing setting]
- -h --hardware  hardware to be flashed. default to esp32w
- -v --version   obnizOS version to be flashed. default to latest one.
-
-[configrations]
- -d --devicekey devicekey to be configured after flash. please quote it like "00000000&abcdefghijklkm"
- -i --id        obnizID to be configured. You need to signin before use this.
- -c --config    configuration file path. If specified obniz-cli proceed settings following file like setting wifi SSID/Password.
-    --token     Token of api key which use instead of user signin.
-
-[operation]
-    --operation     operation name for setting.
-    --indication    indication name for setting.
-
-```
-
 ## インストール
 
-### 事前準備
-
-Nodejsをマシンにインストールする必要があります。
-
-Windowsをお使いでしたら以下がobniz-cliをインストールするよりも先に必要です。
-
-```
-npm install windows-build-tools -g
-```
-
-obniz-cliはnpmからインストール可能です。
+[Node.js](https://nodejs.org/) 22.13 以降が必要です。macOS、Windows、Linux で使えます。
 
 ```shell
-npm i obniz-cli -g
+npm install -g obniz-cli
 ```
 
-## signin
+コンテナなど、USB のない環境にもインストールできます。USB 用のパッケージが必要なのは、シリアルポートを使うコマンドだけです。
 
-obnizCloudの機能を利用するにはサインイン、もしくは各コマンドへのTokenパラメータが必要です。
-サインインをする場合は、以下でサインインできます。
+## 使い方
+
+`obniz-cli --help` でコマンドの一覧、`obniz-cli <コマンド> --help` でそのコマンドのオプションが表示されます。
+
+| コマンド             |                                                                  |
+| -------------------- | ---------------------------------------------------------------- |
+| `signin`             | ブラウザで obniz Cloud にサインインする                          |
+| `signout`            | サインアウトする                                                 |
+| `user:info`          | サインイン中のユーザーを表示する                                 |
+| `os:flash-create`    | obniz Cloud にデバイスを作成し、obnizOS を書き込んで設定する     |
+| `os:flash`           | obnizOS を書き込んで設定する                                     |
+| `os:config`          | obnizOS が入っているデバイスを設定する                           |
+| `os:config-via-wifi` | 近くにある未設定のデバイスへ、Wi-Fi 経由でネットワーク設定を送る |
+| `os:erase`           | デバイスの中身をすべて消す                                       |
+| `os:list`            | 対応ハードウェアと obnizOS のバージョンの一覧を表示する          |
+| `os:log`             | デバイスがシリアルポートに出す内容を、Ctrl+C を押すまで表示する  |
+| `os:ports`           | このマシンのシリアルポートの一覧を表示する                       |
+| `operation:list`     | オペレーションの一覧を表示する                                   |
+| `operation:info`     | オペレーションの指示の一覧を表示する                             |
+
+## サインイン
+
+obniz Cloud のアカウントを使うコマンドには、サインインか API キーが必要です。
 
 ```shell
 obniz-cli signin
 ```
 
-ブラウザが立ち上がり、「obniz-cliを承認するか」と聞かれますので承認してください。
-obnizCloudにサインインしていない場合は先にログインを行ってください。
+obniz Cloud のページが開くので、承認してください。承認が終わると、メールアドレスが表示されます。あとから確かめるには `obniz-cli user:info` を使います。
 
-承認完了後コマンドラインにはobnizCloudで利用しているメールアドレスが表示されればサインイン完了です。
+ページが自動で開かないときは、画面に表示されたアドレスを開いてください。`--no-browser` を付けると、アドレスの表示だけを行います。ブラウザは同じマシンで動かす必要があります。
 
-どのユーザーでサインインしているかは以下のコマンドで確かめられます。
+サインインの情報は `~/.config/obniz/storage.json`（Windows では `%APPDATA%\obniz\storage.json`）に保存されます。`obniz-cli signout` で消えます。
 
-```shel
-obniz-cli user:info
+### API キー
+
+API キーがあれば、サインインは要りません。obniz Cloud の開発者コンソールで発行し、環境変数 `OBNIZ_TOKEN` か `--token` で渡します。
+
+```shell
+export OBNIZ_TOKEN="発行した API キー"
+obniz-cli os:flash-create -p AUTO
 ```
 
-## Tokenについて
+複数あるときは、`--token`、`OBNIZ_TOKEN`、サインインの順に優先されます。
 
-API KeyのTokenを各コマンドのパラメータとして渡すことで、singinせずに使用することができます。
-API Keyはobniz Cloudの開発者コンソール　→　開発　→ APIキー　にて発行が可能です。
+## シリアルポート
 
-```shel
-obniz-cli os:flash-create --token=token_Bowk7ovyFXcOapGgcwxJTIx23P6WfdX1
-```
+デバイスをマシンにつなぎます。使えるポートは `os:ports` で確認できます。
 
-## Serial Portについて
-
-マシンからobnizOSを書き込むのにシリアルポートを利用します。利用可能なものは以下で確認できます。
-
-```shel
+```shell
 obniz-cli os:ports
 ```
 
-obniz-cliの多くのコマンドで`-p`パラメーターが使えて、ここで指定します。
+ポートは `-p` で指定します。`AUTO` にすると、デバイスらしいポートを自動で選びます。`-p` を付けないと、一覧から選ぶ画面になります。
 
 ```shell
-obniz-cli os:flash -p /dev/tty.USBSerial
-```
-
-指定しないとどれを使うか聞かれますので、選択してください。また、`AUTO`を指定しておくと、もっともマイコンだと思われるものが自動的に選択されて便利です。
-
-```shel
+obniz-cli os:flash -p /dev/tty.usbserial-0001
 obniz-cli os:flash -p AUTO
+obniz-cli os:flash
 ```
 
-うまく書き込めない、うまく設定できない場合は `--debugserial` と指定することで通信の中身を表示させることができます。
-
-```shell
-obniz-cli os:flash-create -p AUTO --debugserial
-```
+うまくいかないときは `--debug` を付けると、送受信の内容がすべて表示されます。
 
 ## os:flash-create
 
-obnizIDを１つ作成し、書き込み、デバイスキーの書き込みまで完了させることができます。
-obnizIDを作成するアカウントは、サインインしているアカウント、もしくはTokenパラメータで指定したアカウントになります。
-
-まず、どのobnizOSを利用するのか決めます。無指定ですと`obnizOS for esp32`が自動選択されます。以下のコマンドでどのハードウェアが選択できるのか確認できます。
+obniz Cloud にデバイスを作成し、つないだハードウェアに obnizOS と、作成したデバイスのデバイスキーを書き込みます。デバイスは、サインイン中のアカウントか、API キーのアカウントのものになります。
 
 ```shell
-$obniz-cli os:list
-
-Available Hardwares on obnizCloud
-
-  esp32w
-  esp32p
-  encored
-  m5stack_basic
-  m5stickc
-  m5atom_lite
-
-Versions for hardware=esp32w
-
-  3.4.3
-  3.4.2
-  3.4.1
-```
-
-書き込み時にm5stickcを選択すると obnizOS for M5StickCの最新バージョンが書き込まれることになります。
-
-クラウドでのobnizIDの生成とそのデバイスキーの書き込み含めたOS書き込みは以下のように行えます。ちなみにシリアルポートは自動選択にしているので、自分で選ぶには`-p AUTO`を削除してください。
-
-```shel
-obniz-cli os:flash-create -p AUTO --hardware m5stickc
-```
-
-成功すると以下のように生成されたobnizIDなどが確認できます。
-
-![](./docs/images/flashcreate.png)
-
-クラウド上でobnizIDを生成するときに説明(description)を追加することもできます。
-
-```shel
 obniz-cli os:flash-create -p AUTO --hardware m5stickc --description "obniz for my home"
 ```
 
-Wi-Fiなどネットワークの設定も行うことができる`--config`などありますので、
-何が指定できるかは以下のようにhelpから確認してください。
-
-```shel
-obniz-cli os:flash-create --help
+```
+Serial Port: decided /dev/tty.usbserial-0001 baudrate 1500000
+obnizOS: decided hardware=m5stickc version=7.1.0
+Flashing obnizOS :  Connected.
+✔ obnizCloud: created device on obnizCloud obnizID=1234-5678 description=obniz for my home region=jp
+Flashing obnizOS :  bootloader writing...
+Flashing obnizOS :  app writing...
+Flashing obnizOS :  partition writing...
+Flashing obnizOS :  Flashed
+✔ Configure: Success
 ```
 
-## オペレーションの実施（ビジネスプラン）
+- `--hardware` はハードウェアの種類です。省略すると `esp32w` になります。一覧は `obniz-cli os:list` で確認できます。
+- `--version` は obnizOS のバージョンです。省略すると最新版になります。一覧は `obniz-cli os:list --hardware m5stickc` のように確認できます。
+- `--config` を付けると、ネットワークの設定も行います。[ネットワーク設定](#ネットワーク設定)を参照してください。
 
-施設とオペレーションを作成すると、obniz-cliでオペレーションを実行することができるようになります。
-tokenオプションでAPI Keyを渡すようにすればobnizCloudへのログインは必要ありませんので、セキュアに設定作業を依頼することができます。
+デバイスは、ハードウェアとの接続を確かめたあと、書き込みを始める前に作成されます。obniz Cloud で作成できなかったときは、何も書き込まずに終わります。
 
-operationオプションでオペレーション名を、indicationオプションで指示IDを指定します。
+作成したあとで失敗したときは、次に実行したときに、作成済みのデバイスを使うかどうかを聞かれます。あらかじめ指定する場合は、そのデバイスを使うなら `--obniz_id <obnizID>`、新しく作成するなら `--skiprecovery` を付けます。
 
-```shel
-obniz-cli os:flash-create --operation obnizBuilding --indication ob-0 --token token_Bowk7ovyFXcOpGgcwxJTIasdf6WfdX1GOB
+### オペレーション（ビジネスプラン）
+
+obniz Cloud で施設とオペレーションを作成しておくと、そこからネットワーク設定を読み込み、結果を報告できます。API キーを使えば、作業する人にアカウントを渡さずに済みます。
+
+`--operation` にオペレーション名、`--indication` に指示 ID を指定します。
+
+```shell
+obniz-cli os:flash-create --operation obnizBuilding --indication ob-0
 ```
 
-順次デバイスに書き込む場合は、indicationオプションにnextを使うことができます。
-nextが指定されると、まだ完了していない指示IDを自動で選択します。
+続けて何台も作業するときは `next` を指定します。まだ終わっていない指示が、順に選ばれます。
 
-```shel
-obniz-cli os:flash-create --operation obnizBuilding --indication next --token token_Bowk7ovyFXcOpGgcwxJTIasdf6WfdX1GOB
+```shell
+obniz-cli os:flash-create --operation obnizBuilding --indication next
 ```
 
-### Binding Token (パートナー専用)
+### シリアルコード（パートナー専用）
 
-obnizのパートナーでobnizIDとシリアルコードを紐付ける場合には`--bindtoken`を利用します
+obniz のパートナーは、作成するデバイスをシリアルコードと紐付けられます。
 
-```shel
+```shell
 obniz-cli os:flash-create -p AUTO --hardware m5stickc --bindtoken
 ```
 
-起動後、以下のようにシリアルトークンの文字列を受け付ける画面となります。
-
-```
-? Scan QR Code. Waiting...
-```
-
-バーコードリーダーなどでQRを読み取ることで生成されるobnizIDと読み取ったQR(シリアルコード)を紐付けることができます。
+QR コードの内容を待つ画面になるので、バーコードリーダーなどで読み取ってください。`--serial_token` で直接渡すこともできます。
 
 ## os:flash
 
-OSのみを書き込むには`os:flash`を利用します。
+obnizOS だけを書き込みます。
 
 ```shell
-obniz-cli os:flash -p /dev/tty.USBSERIAL
+obniz-cli os:flash -p AUTO
 ```
 
-### デバイスキーの設定
-
-クラウド上のobnizIDやデバイスキーそのものを指定することで書き込み後に設定させることができます。
-
-自分のアカウントが保有するobnizIDを指定するとデバイスキーを自動でダウンロードして書き込みます。
-
-さらに、Wi-Fiの設定も済ませたい場合は以下のように`--config`を利用します。
-
-```
-obniz-cli os:flash --id 0000-0000  -p /dev/tty.USBSERIAL --config ./wifi-config.json
-```
-
-デバイスキーそのものを指定することも可能です。
-
-```
-obniz-cli os:flash --devicekey '00000000&4591c82b119e12bd3b55ca5cb6493bcc498b63fe5448e06a' --config ./wifi-config.json
-```
-
-## Network設定
-
-jsonで保存されたWi-FiのSSID,パスワードを使って書き込み後に設定まで完了させることができます。
-`os:flash` と `os:flash-create` にて引数で指定できます。
-
-[Wi-Fi の設定例](./example_config.json)
-
-フォーマットはOS3.5.0以降の設定JSONに従います。詳しくは[obnizOSのリファレンス](https://obniz.com/ja/doc/reference/obnizos-for-esp32/settings/)を参照ください。
-
-OS3.4.5かそれ以前の設定については[こちら](./docs/config-345andolder.md)を参照してください
+obnizID を指定すると、デバイスの設定も行います。デバイスキーは obniz Cloud から取得します。
 
 ```shell
-obniz-cli os:flash -p /dev/tty.USBSERIAL -i 0000-0000 --config ./wifi-config.json
+obniz-cli os:flash -p AUTO --id 0000-0000 --config ./wifi-config.json
 ```
+
+デバイスキーを直接指定することもできます。引用符で囲んでください。
+
+```shell
+obniz-cli os:flash -p AUTO --devicekey "デバイスキー" --config ./wifi-config.json
+```
+
+すでに obnizOS が入っているデバイスには、`os:config` で同じ設定ができます。
+
+## ネットワーク設定
+
+`--config` には、Wi-Fi の SSID やパスワードなどを書いた JSON ファイルを指定します。[設定例](./example_config.json)と [obnizOS のリファレンス](https://docs.obniz.com/ja/reference/obnizos-for-esp32/settings/)を参照してください。
+
+obnizOS 3.4.5 以前は[別の形式](./docs/config-345andolder.md)です。
 
 ## os:config-via-wifi
 
-このソフトが動いているコンピューターのWi-Fiを利用して、Wi-Fi経由での設定が可能です。 [via W-Fi](https://obniz.com/doc/reference/obnizos-for-esp32/settings/setting-via-browser)。
-
-大量のデバイスに同じ設定をするのに利用します。
-
-行いたい設定は優先の場合と同じくjsonファイルで指定します。
-以下のコマンドでjsonファイルを指定することでWi-Fiを使いデバイスを見つけては順次設定を行います。
-流れは
-
-1. 以下のコマンドで開始
-2. 未設定デバイスを複数台とにかく電源に接続する。
-3. LEDがオンラインになったものを電源から外していく。
-
-デバイスが起動時設定モードの場合(起動後にボタンを長押しするなどで入れるモード)はネットワークのリセットを自動で行い、その後デバイスに再接続して設定を書き込みます。
+ケーブルではなく、[このマシンの Wi-Fi](https://docs.obniz.com/ja/reference/obnizos-for-esp32/settings/setting-via-browser) を使って、同じネットワーク設定をたくさんのデバイスに送ります。
 
 ```shell
 obniz-cli os:config-via-wifi --config ./wifi-config.json
 ```
 
+1. コマンドを実行します。Ctrl+C を押すまで続きます。
+2. 未設定のデバイスを、何台でも電源につなぎます。
+3. LED がオンラインになったものから、電源を外します。
+
+起動後にボタンを長押しすると入る設定モードのデバイスは、いったんリセットしてから設定を送ります。
+
 ![](./docs/images/viawifi.png)
 
-`--duplicate false`を指定すると一度設定を送ったobnizに送らないようにできますが、送信が完了したからといって設定が保存されたか、オンラインになったかは分からないので推奨できない使い方となります。
+`--duplicate false` を付けると、一度送ったデバイスには送りません。ただし、送れても、オンラインになったとは限らないため、おすすめしません。
+
+## スクリプトから使う
+
+obniz-cli が質問するのは、端末で実行したときだけです。それ以外では、足りないオプションを表示して終わります。
+
+| 終了コード | 意味                             |
+| ---------- | -------------------------------- |
+| 0          | 成功                             |
+| 1          | 失敗                             |
+| 2          | オプションの誤り、または値の不足 |
+| 3          | サインインしていない、権限がない |
+| 4          | 見つからない                     |
+| 130        | Ctrl+C で中止した                |
+
+エラーメッセージは標準エラー出力に出ます。
+
+## 開発
+
+[docs/developer.md](./docs/developer.md) を参照してください。

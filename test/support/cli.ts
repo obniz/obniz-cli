@@ -1,0 +1,153 @@
+import { spawn } from "node:child_process";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import { afterAll } from "vitest";
+import { startFakeCloud } from "./fake_cloud.mjs";
+
+export const CLI = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
+const FAKE_DEVICE = fileURLToPath(
+  new URL("./fake_device.mjs", import.meta.url),
+);
+
+export const PORT = "/dev/ttyUSB-fake";
+
+type FakeCloud = Awaited<ReturnType<typeof startFakeCloud>>;
+
+export interface DeviceEvent {
+  at: number;
+  type: string;
+  [detail: string]: unknown;
+}
+
+// After all tests of a file: with tests that run at the same time, vitest cannot tell which of
+// them has asked for something to be cleaned up.
+const cleanups: (() => unknown)[] = [];
+afterAll(async () => {
+  for (const cleanup of cleanups.reverse()) await cleanup();
+});
+
+/** An empty folder. */
+export function temporaryDir(): string {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "obniz-cli-test-"));
+  cleanups.push(() =>
+    fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }),
+  );
+  return dir;
+}
+
+/** A fake obniz Cloud. */
+export async function fakeCloud(
+  answers?: Parameters<typeof startFakeCloud>[0],
+): Promise<FakeCloud> {
+  const cloud = await startFakeCloud(answers);
+  cleanups.push(() => cloud.close());
+  return cloud;
+}
+
+interface Options {
+  /** Without it, no server can be reached. */
+  cloud?: FakeCloud;
+  /** Start state of a simulated device. Without it, the real serial ports are used. */
+  device?: object;
+  /** Runs the CLI in a terminal, where it can ask questions. stdout then has everything. */
+  terminal?: boolean;
+  /** Where the CLI keeps its files. Give the same one to run commands after each other. */
+  home?: string;
+  env?: Record<string, string | undefined>;
+}
+
+// Passes everything between this process and a new terminal in which the program runs.
+const TERMINAL = `
+import os, pty, sys
+code = os.waitstatus_to_exitcode(pty.spawn(sys.argv[1:]))
+sys.exit(code if code >= 0 else 128 - code)
+`;
+
+/** Starts the built CLI as a program of its own. */
+export function startCli(args: string[], options: Options = {}) {
+  const home = options.home ?? temporaryDir();
+  const deviceLog = path.join(temporaryDir(), "device.jsonl");
+  const command = [
+    ...(options.terminal ? ["python3", "-c", TERMINAL] : []),
+    process.execPath,
+    ...(options.device ? ["--import", pathToFileURL(FAKE_DEVICE).href] : []),
+    CLI,
+    ...args,
+  ];
+  const child = spawn(command[0], command.slice(1), {
+    cwd: home,
+    stdio: [options.terminal ? "pipe" : "ignore", "pipe", "pipe"],
+    env: {
+      ...process.env,
+      NODE_USE_SYSTEM_CA: undefined,
+      FORCE_COLOR: undefined,
+      OBNIZ_TOKEN: undefined,
+      API_HOST: "http://127.0.0.1:9/graphql",
+      OBNIZIO_HOST: "http://127.0.0.1:9",
+      ...options.cloud?.env,
+      XDG_CONFIG_HOME: path.join(home, "config"),
+      APPDATA: path.join(home, "config"),
+      XDG_CACHE_HOME: path.join(home, "cache"),
+      LOCALAPPDATA: path.join(home, "cache"),
+      FAKE_DEVICE: JSON.stringify(options.device),
+      FAKE_DEVICE_LOG: deviceLog,
+      ...options.env,
+    },
+  });
+  cleanups.push(() => child.kill("SIGKILL"));
+
+  const output = { stdout: "", stderr: "" };
+  child.stdout?.setEncoding("utf8").on("data", (data) => {
+    output.stdout += data;
+    child.emit("output");
+  });
+  child.stderr?.setEncoding("utf8").on("data", (data) => {
+    output.stderr += data;
+  });
+
+  const device = (): DeviceEvent[] =>
+    fs.existsSync(deviceLog)
+      ? fs
+          .readFileSync(deviceLog, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+      : [];
+
+  return {
+    child,
+    /** Presses keys. Only in a terminal. */
+    press: (keys: string) => child.stdin?.write(keys),
+    finished: new Promise<
+      { code: number | null; device: DeviceEvent[] } & typeof output
+    >((resolve) =>
+      child.on("close", (code) =>
+        resolve({ code, ...output, device: device() }),
+      ),
+    ),
+    /** Waits until the CLI has written something that matches to stdout. */
+    waitFor: (pattern: RegExp) =>
+      new Promise<string>((resolve, reject) => {
+        const look = () => {
+          const match = pattern.exec(output.stdout);
+          if (match) resolve(match[0]);
+        };
+        child.on("output", look);
+        child.on("close", () =>
+          reject(new Error(`No ${pattern} in: ${JSON.stringify(output)}`)),
+        );
+        look();
+      }),
+  };
+}
+
+export const runCli = (args: string[], options?: Options) =>
+  startCli(args, options).finished;
+
+export const storageFile = (home: string) =>
+  path.join(home, "config", "obniz", "storage.json");
+
+export const readStorage = (home: string) =>
+  JSON.parse(fs.readFileSync(storageFile(home), "utf8"));

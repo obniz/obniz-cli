@@ -1,20 +1,13 @@
+import { execFile } from "node:child_process";
+import { networkInterfaces, platform } from "node:os";
 import chalk from "chalk";
-import { execFile } from "child_process";
 import wifi from "node-wifi";
-import { Ora } from "ora";
-import { getOra } from "../../ora-console/getora.js";
-import { networkInterfaces, platform } from "os";
-
-const ora = getOra();
+import { type Spinner, startSpinner } from "../../spinner.js";
 
 export default class WiFi {
-  public stdout: any;
-  public onerror: any;
   private macOSWifiDevice?: string;
 
-  constructor(obj: { stdout: any; onerror: any }) {
-    this.stdout = obj.stdout;
-    this.onerror = obj.onerror;
+  constructor() {
     wifi.init({
       iface: null,
     });
@@ -25,15 +18,15 @@ export default class WiFi {
     duplicate: boolean = true,
     signal?: AbortSignal,
   ) {
-    let spinner;
-    const successIds = [];
+    let spinner: Spinner | undefined;
+    const successIds = new Set<string>();
     while (true) {
       try {
         if (signal?.aborted) {
           break;
         }
-        spinner = ora(`Wi-Fi Scanning...`).start();
-        let networks;
+        spinner = startSpinner(`Wi-Fi Scanning...`);
+        let networks: { ssid: string }[];
         while (true) {
           networks = await this.scanObnizWiFi(30 * 1000);
           if (signal?.aborted) {
@@ -46,25 +39,24 @@ export default class WiFi {
         }
         for (let i = 0; i < networks.length; i++) {
           const network = networks[i];
-          if (!duplicate && successIds[network.ssid]) {
+          if (!duplicate && successIds.has(network.ssid)) {
             continue;
           }
           if (i !== 0) {
-            spinner = ora(``).start();
+            spinner = startSpinner(``);
           }
           try {
             // Connect access point
             spinner.text = `Found ${chalk.green(network.ssid)}. Connecting...`;
             try {
               await this.connectToSsid(network.ssid);
-            } catch (e) {
+            } catch {
               throw new Error(
                 `Connection to ${chalk.green(network.ssid)} failed`,
               );
             }
 
             const destIP = guessObnizIP();
-            console.log(destIP);
             spinner.text = `Connected ${chalk.green(network.ssid)}. IP=${destIP} Configuring...`;
             if (destIP === "1.2.3.4" || destIP === "192.168.0.1") {
               const succeed = await this.setForUnder350Devices(
@@ -91,7 +83,7 @@ export default class WiFi {
                 `Configuration Saved and Device Rebooted ${chalk.green(network.ssid)}`,
               );
             }
-            successIds[network.ssid] = true;
+            successIds.add(network.ssid);
           } catch (e) {
             spinner.fail(
               `${chalk.green(network.ssid)} Configuration failed reson=${e?.toString()}`,
@@ -106,7 +98,7 @@ export default class WiFi {
 
   private async setForUnder350Devices(
     targetIP: string,
-    spinner: Ora,
+    spinner: Spinner,
     configs: any,
   ) {
     // Configure network via wifi
@@ -127,7 +119,7 @@ export default class WiFi {
     const setting = network.settings;
 
     let getCount = 0;
-    let responseBody = "";
+    let responseBody: string;
     while (true) {
       await new Promise((resolve) => {
         setTimeout(resolve, 1000);
@@ -150,7 +142,7 @@ export default class WiFi {
           responseBody = await httpResponse.text();
           break;
         }
-      } catch (e) {
+      } catch {
         // ignore fetching error
       }
       ++getCount;
@@ -163,7 +155,7 @@ export default class WiFi {
     }
 
     if (this.isSettingMode(responseBody)) {
-      await this.sendReset(spinner, network.ssid);
+      await this.sendReset(network.ssid);
       spinner.succeed(`Network Reset done. ${chalk.green(network.ssid)}`);
       return false;
     }
@@ -193,13 +185,12 @@ export default class WiFi {
    */
   private async setForEqualOrOver350Devices(
     targetIP: string,
-    spinner: Ora,
+    spinner: Spinner,
     configs: any,
   ) {
     // Configure network via wifi
 
     let getCount = 0;
-    const responseBody = "";
 
     // Login Loop
     spinner.text = `Logining...`;
@@ -235,7 +226,7 @@ export default class WiFi {
           throw new Error(`Can't Logged In`);
         }
         break;
-      } catch (e) {
+      } catch {
         // throw new Error(`Login Error`)
       }
       ++getCount;
@@ -267,7 +258,7 @@ export default class WiFi {
     params.append("mode", "reboot");
     options.body = params;
     // this will never done. because device will reboot
-    fetch(`http://${targetIP}/setting`, options).then();
+    fetch(`http://${targetIP}/setting`, options).catch(() => {});
 
     return true;
   }
@@ -276,7 +267,7 @@ export default class WiFi {
     return responseBody.indexOf(`Normal Launch`) >= 0;
   }
 
-  private async sendReset(spinner: any, identifier: string) {
+  private async sendReset(identifier: string) {
     // reset_all
     const options = this.createResetData();
     const res = await fetch("http://192.168.0.1/", options);
@@ -393,7 +384,7 @@ export default class WiFi {
     try {
       const stdout = await this.scanViaCoreWlan();
       return this.extractObnizSsids(stdout);
-    } catch (error) {
+    } catch {
       const stdout = await this.execFilePromise("system_profiler", [
         "SPAirPortDataType",
       ]);
@@ -401,17 +392,12 @@ export default class WiFi {
     }
   }
 
-  private scanObnizWiFi(timeout: number, signal?: AbortSignal): Promise<any> {
+  private scanObnizWiFi(timeout: number): Promise<{ ssid: string }[]> {
     if (this.isMacOS()) {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           reject(new Error(`Timeout. Cannot find any connectable obniz.`));
         }, timeout);
-
-        signal?.addEventListener("abort", () => {
-          clearTimeout(timer);
-          reject(new Error(`Aborted.`));
-        });
 
         this.scanObnizWiFiViaMacOS()
           .then((networks) => {
@@ -429,11 +415,6 @@ export default class WiFi {
       const timer = setTimeout(() => {
         reject(new Error(`Timeout. Cannot find any connectable obniz.`));
       }, timeout);
-
-      signal?.addEventListener("abort", () => {
-        clearTimeout(timer);
-        reject(new Error(`Aborted.`));
-      });
 
       wifi.scan((error: Error | null, networks: any[]) => {
         if (error) {

@@ -1,87 +1,22 @@
 #!/usr/bin/env node
-import chalk from "chalk";
-import { Args, Command } from "./command/arg.js";
-import { HelpCommand } from "./command/help.js";
-import { OperationInfoCommand } from "./command/operation/info.js";
-import { OperationListCommand } from "./command/operation/list.js";
-import { ConfigCommand } from "./command/os/config.js";
-import { ConfigViaWifiCommand } from "./command/os/config_via_wifi.js";
-import { EraseCommand } from "./command/os/erase.js";
-import { FlashCommand } from "./command/os/flash.js";
-import { FlashCreateCommand } from "./command/os/flashcreate.js";
-import { ListCommand } from "./command/os/list.js";
-import { PortsCommand } from "./command/os/ports.js";
-import { UserInfoCommand } from "./command/user/info.js";
-import { LoginCommand } from "./command/user/login.js";
-import { LogoutCommand } from "./command/user/logout.js";
-import { PreparePort } from "./command/common/prepare_port.js";
-import { LogCommand } from "./command/os/log.js";
-import { getLogger } from "./libs/logger/index.js";
+// Imports nothing by itself, so that an old Node.js gets this message instead of a syntax error.
 
-// ========== Global Errors =========
+const [major, minor] = process.versions.node.split(".").map(Number);
+if (major < 22 || (major === 22 && minor < 13)) {
+  console.error(
+    `obniz-cli needs Node.js 22.13 or later. This is ${process.version}. Get a newer one from https://nodejs.org/`,
+  );
+  process.exit(1);
+}
 
-process.on("uncaughtException", (err) => {
-  console.error(err);
-  throw err;
-});
+const { main } = await import("./main.js");
+const exitCode = await main(process.argv.slice(2));
 
-process.on("unhandledRejection", (err) => {
-  console.error(err);
-  throw err;
-});
-
-// ========== Routes =========
-const routes: Record<string, Command> = {
-  signin: {
-    help: `Signin to obniz Cloud`,
-    async execute(args: any) {
-      await LoginCommand();
-    },
-  },
-  signout: {
-    help: `Signout`,
-    async execute(args: any) {
-      await LogoutCommand();
-    },
-  },
-  "user:info": {
-    help: `Get Currently signin user's information from cloud`,
-    async execute(args: any) {
-      await UserInfoCommand();
-    },
-  },
-  "os:flash-create": FlashCreateCommand,
-  "os:flash": FlashCommand,
-  "os:config": ConfigCommand,
-  "os:config-via-wifi": ConfigViaWifiCommand,
-  "os:erase": EraseCommand,
-  "os:list": ListCommand,
-  "os:log": {
-    help: "Fully erase a flash on target device.",
-    async execute(args: any) {
-      const obj = await PreparePort(args);
-      await LogCommand(obj);
-    },
-  },
-  "os:ports": {
-    help: `List your machine's serial ports`,
-    async execute(args: any) {
-      await PortsCommand();
-    },
-  },
-  "operation:list": OperationListCommand,
-  "operation:info": OperationInfoCommand,
-  help: HelpCommand,
-};
-
-Args(routes)
-  .then(() => {
-    // wtf.dump();
-  })
-  .catch((e) => {
-    getLogger().log(chalk.red(`${e}`));
-    process.exit(1);
-  })
-  .then(() => {
-    process.exit(0);
-  });
+// Open serial ports and prompts would keep the process alive, so end it here,
+// but only after everything has been written.
+await Promise.all(
+  [process.stdout, process.stderr].map(
+    (stream) => new Promise((resolve) => stream.write("", resolve)),
+  ),
+);
+process.exit(exitCode);
