@@ -3,6 +3,7 @@ import { z } from "zod";
 import { CliError, ExitCode } from "../../errors.js";
 import { getLogger } from "../../libs/logger/index.js";
 import Device from "../../libs/obnizio/device.js";
+import { ApiError } from "../../libs/obnizio/request.js";
 import { flash } from "../../libs/os/flash.js";
 import { startSpinner } from "../../libs/spinner.js";
 import { getDefaultStorage } from "../../libs/storage.js";
@@ -12,7 +13,7 @@ import { PrepareOs } from "../common/prepare_os.js";
 import { PreparePort } from "../common/prepare_port.js";
 import { PrepareToken } from "../common/prepare_token.js";
 import { canAsk, input, select } from "../common/prompt.js";
-import { defineCommand, option } from "../define.js";
+import { type CommandArgs, defineCommand, option } from "../define.js";
 import {
   networkOptions,
   osOptions,
@@ -104,12 +105,13 @@ export const FlashCreateCommand = defineCommand({
 
     // Find mistakes before anything is created or written.
     await prepareConfiguration(network);
+    let device: StoredDevice | null = null;
+    if (args.obniz_id) {
+      device = await findDevice(token, args.obniz_id);
+      checkDevicekey(device);
+    }
     const port = await PreparePort(args);
-    let device = args.obniz_id
-      ? await findDevice(token, args.obniz_id)
-      : args.skiprecovery
-        ? null
-        : await askForRecovery();
+    if (!device && !args.skiprecovery) device = await askForRecovery();
     const serialdata =
       args.bindtoken && !device
         ? await askForSerialCode(args.serial_token)
@@ -128,6 +130,7 @@ export const FlashCreateCommand = defineCommand({
         hardware: os.hardware,
         serialdata,
       });
+      checkDevicekey(device);
     };
     await flash(port, os, undefined, { token, beforeWrite });
 
@@ -135,34 +138,47 @@ export const FlashCreateCommand = defineCommand({
     // this one was writing.
     const devicekey = device?.devicekey ?? undefined;
     const configuration = await prepareConfiguration({ ...network, devicekey });
-    if (!configuration?.deviceConfig) {
-      throw new CliError(`device ${device?.id} has no devicekey.`);
-    }
-    await configure(port, configuration);
-    getDefaultStorage().set(RECOVERY, null);
+    if (configuration) await configure(port, configuration);
+    // Where nothing can be stored, there is also nothing to remove.
+    const storage = getDefaultStorage();
+    if (storage.get(RECOVERY)) storage.set(RECOVERY, null);
   },
 });
+
+export type FlashCreateCommandArgs = CommandArgs<typeof FlashCreateCommand>;
 
 type CreateInput = NonNullable<Parameters<typeof Device.create>[1]>;
 
 async function createDevice(token: string, options: CreateInput) {
   const spinner = startSpinner("obnizCloud: creating device on obnizCloud...");
+  let device: Awaited<ReturnType<typeof Device.create>>;
   try {
-    const device = await Device.create(token, options);
-    getDefaultStorage().set(RECOVERY, JSON.stringify(device));
-    spinner.succeed(
-      `obnizCloud: created device on obnizCloud obnizID=${chalk.green(device.id)} description=${chalk.green(device.description)} region=${chalk.green(device.region)}`,
-    );
-    return device;
+    device = await Device.create(token, options);
   } catch (error) {
-    spinner.fail("obnizCloud: the device was not created");
+    spinner.fail("obnizCloud: creating the device failed");
     const { message, exitCode } = error as CliError;
-    throw new CliError(
-      `No device was created, so nothing was written to the hardware. ${message}`,
-      exitCode,
-      { cause: error },
+    // Without an answer, the request may still have arrived.
+    const result =
+      error instanceof ApiError
+        ? "No device was created, so nothing was written to the hardware."
+        : "Nothing was written to the hardware, but a device may have been created. Look at your devices on obniz Cloud before you try again.";
+    throw new CliError(`${result} ${message}`, exitCode, { cause: error });
+  }
+  spinner.succeed(
+    `obnizCloud: created device on obnizCloud obnizID=${chalk.green(device.id)} description=${chalk.green(device.description)} region=${chalk.green(device.region)}`,
+  );
+  try {
+    getDefaultStorage().set(RECOVERY, JSON.stringify(device));
+  } catch (error) {
+    getLogger().error(
+      `The new device cannot be remembered for the next run: ${(error as Error).message}\nIf this run fails, go on with --obniz_id ${device.id}.`,
     );
   }
+  return device;
+}
+
+function checkDevicekey({ id, devicekey }: StoredDevice) {
+  if (!devicekey) throw new CliError(`device ${id} has no devicekey.`);
 }
 
 type StoredDevice = Pick<

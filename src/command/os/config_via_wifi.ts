@@ -36,6 +36,7 @@ export const ConfigViaWifiCommand = defineCommand({
     const { default: WiFi } = await import("../../libs/os/wifi/index.js");
 
     // A program that uses this package can stop it with the signal, and gets control back at once.
+    // No further device gets the settings after that.
     const aborted = new Promise<void>((resolve) => {
       const stop = () => {
         console.log("Aborted.");

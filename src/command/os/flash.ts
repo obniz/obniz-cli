@@ -2,7 +2,7 @@ import { flash } from "../../libs/os/flash.js";
 import { configure, prepareConfiguration } from "../common/configuration.js";
 import { PrepareOs } from "../common/prepare_os.js";
 import { PreparePort } from "../common/prepare_port.js";
-import { defineCommand } from "../define.js";
+import { type CommandArgs, defineCommand } from "../define.js";
 import {
   deviceOptions,
   networkOptions,
@@ -36,3 +36,5 @@ export const FlashCommand = defineCommand({
     }
   },
 });
+
+export type FlashCommandArgs = CommandArgs<typeof FlashCommand>;

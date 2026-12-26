@@ -13,6 +13,8 @@ export const LogCommand = async ({ portname }: { portname: string }) => {
     const serialport = new SerialPort({ path: portname, baudRate: BAUD });
     serialport.on("data", (data: Buffer) => process.stdout.write(data));
     serialport.on("error", reject);
+    // Nobody reads the output any more, as in "obniz-cli os:log | head".
+    process.stdout.once("error", () => serialport.close());
     // With an error when the device has been unplugged.
     serialport.on("close", (error?: Error | null) =>
       error ? reject(error) : resolve(),

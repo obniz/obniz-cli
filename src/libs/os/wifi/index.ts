@@ -38,6 +38,7 @@ export default class WiFi {
           break;
         }
         for (let i = 0; i < networks.length; i++) {
+          if (signal?.aborted) break;
           const network = networks[i];
           if (!duplicate && successIds.has(network.ssid)) {
             continue;
@@ -56,6 +57,7 @@ export default class WiFi {
               );
             }
 
+            signal?.throwIfAborted();
             const destIP = guessObnizIP();
             spinner.text = `Connected ${chalk.green(network.ssid)}. IP=${destIP} Configuring...`;
             if (destIP === "1.2.3.4" || destIP === "192.168.0.1") {
@@ -63,6 +65,7 @@ export default class WiFi {
                 destIP,
                 spinner,
                 configs,
+                signal,
               );
               if (!succeed) {
                 continue;
@@ -75,6 +78,7 @@ export default class WiFi {
                 destIP,
                 spinner,
                 configs,
+                signal,
               );
               if (!succeed) {
                 continue;
@@ -100,6 +104,7 @@ export default class WiFi {
     targetIP: string,
     spinner: Spinner,
     configs: any,
+    signal?: AbortSignal,
   ) {
     // Configure network via wifi
     const networks = configs.networks;
@@ -155,12 +160,14 @@ export default class WiFi {
     }
 
     if (this.isSettingMode(responseBody)) {
+      signal?.throwIfAborted();
       await this.sendReset(network.ssid);
       spinner.succeed(`Network Reset done. ${chalk.green(network.ssid)}`);
       return false;
     }
 
     // Send HTTP Request
+    signal?.throwIfAborted();
     let url = "http://192.168.0.1/";
     if (type === "wifi") {
       url = "http://192.168.0.1/";
@@ -187,6 +194,7 @@ export default class WiFi {
     targetIP: string,
     spinner: Spinner,
     configs: any,
+    signal?: AbortSignal,
   ) {
     // Configure network via wifi
 
@@ -237,6 +245,7 @@ export default class WiFi {
     }
 
     // after login
+    signal?.throwIfAborted();
     spinner.text = `Sending JSON`;
 
     const setRes = await fetch(`http://${targetIP}/api/setting`, {

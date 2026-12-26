@@ -1,7 +1,7 @@
 import { getLogger } from "../../libs/logger/index.js";
 import { erase } from "../../libs/os/erase.js";
 import { PreparePort } from "../common/prepare_port.js";
-import { defineCommand } from "../define.js";
+import { type CommandArgs, defineCommand } from "../define.js";
 import { serialOptions } from "../options.js";
 
 export const EraseCommand = defineCommand({
@@ -15,3 +15,5 @@ export const EraseCommand = defineCommand({
     await erase(port);
   },
 });
+
+export type EraseCommandArgs = CommandArgs<typeof EraseCommand>;

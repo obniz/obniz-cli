@@ -92,6 +92,22 @@ test("sends the settings to every device that it finds", async () => {
   );
 });
 
+test("sends nothing more after it has been aborted", async () => {
+  air.address = "192.168.254.2";
+  const controller = new AbortController();
+  answerWith((path) => {
+    // While the first device answers.
+    if (path === "/api/login") controller.abort();
+    return new Response("{}");
+  });
+  air.scans = [["obniz-11111111", "obniz-22222222"]];
+  await new WiFi().setNetwork({}, true, controller.signal);
+  expect(air.connected).toEqual(["obniz-11111111"]);
+  expect(sent.map(({ url }) => url)).toEqual([
+    "http://192.168.254.1/api/login",
+  ]);
+});
+
 test("fills in the form of obnizOS before 3.5.0", async () => {
   air.address = "192.168.0.2";
   answerWith((_, method) => new Response(method === "GET" ? "<form>" : ""));

@@ -8,7 +8,8 @@ export class Storage {
     try {
       return JSON.parse(fs.readFileSync(this.file(), "utf8")) ?? {};
     } catch (error) {
-      const missing = (error as NodeJS.ErrnoException).code === "ENOENT";
+      const { code } = error as NodeJS.ErrnoException;
+      const missing = code === "ENOENT" || code === "ENOTDIR";
       if (missing || error instanceof SyntaxError) return {};
       throw error;
     }

@@ -49,6 +49,16 @@ describe("execute()", () => {
     });
   });
 
+  test("accepts the short names of the options", async () => {
+    const args: library.ConfigCommandArgs = { c: "missing.json" };
+    await expect(library.ConfigCommand.execute(args)).rejects.toThrow(
+      "missing.json does not exist",
+    );
+    await expect(
+      library.FlashCreateCommand.execute({ d: "1&2" }),
+    ).rejects.toThrow("Use os:flash instead");
+  });
+
   test("accepts the values of duplicate that earlier versions accepted", async () => {
     const execute = (duplicate: unknown) =>
       library.ConfigViaWifiCommand.execute({

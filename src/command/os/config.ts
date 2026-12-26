@@ -1,7 +1,7 @@
 import { CliError, ExitCode } from "../../errors.js";
 import { configure, prepareConfiguration } from "../common/configuration.js";
 import { PreparePort } from "../common/prepare_port.js";
-import { defineCommand } from "../define.js";
+import { type CommandArgs, defineCommand } from "../define.js";
 import {
   deviceOptions,
   networkOptions,
@@ -30,3 +30,5 @@ export const ConfigCommand = defineCommand({
     await configure(await PreparePort(args), configuration);
   },
 });
+
+export type ConfigCommandArgs = CommandArgs<typeof ConfigCommand>;

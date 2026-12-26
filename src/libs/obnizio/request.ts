@@ -10,6 +10,9 @@ interface Answer<Result> {
   errors?: { message: string; extensions?: { code?: string } }[];
 }
 
+/** obniz Cloud has answered, and refused the request. */
+export class ApiError extends CliError {}
+
 /** Sends one query or mutation to the API of obniz Cloud. */
 export async function request<Result, Variables>(
   document: Document<Result, Variables>,
@@ -33,7 +36,7 @@ export async function request<Result, Variables>(
   const error = answer?.errors?.[0];
   if (error) {
     const code = error.extensions?.code ?? "";
-    throw new CliError(
+    throw new ApiError(
       `obniz Cloud answered: ${error.message}${hintFor(code)}`,
       exitCodeFor(code),
     );

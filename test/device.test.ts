@@ -153,6 +153,19 @@ describe.concurrent("os:flash", () => {
     },
   );
 
+  test("goes on when nobody reads the output any more", async () => {
+    const cli = startCli(["os:flash", "-p", PORT], {
+      cloud: await fakeCloud(),
+      device: NEW,
+    });
+    await cli.waitFor(/Connected/);
+    cli.child.stdout?.destroy();
+    cli.child.stderr?.destroy();
+    const { code, device } = await cli.finished;
+    expect(code).toBe(0);
+    expect(types(device).filter((type) => type === "write")).toHaveLength(3);
+  });
+
   test("ends with 1 if the device refuses a write", async () => {
     const { code, device } = await runCli(["os:flash", "-p", PORT], {
       cloud: await fakeCloud(),
@@ -329,6 +342,46 @@ describe.concurrent("os:flash-create", () => {
       expect(device.at(-1)).toMatchObject({ type: "boot", mode: "app" });
     },
   );
+
+  test("does not claim that nothing was created if the answer is unusable", async () => {
+    const cloud = await fakeCloud({ createDevice: () => undefined });
+    const { code, stderr, device } = await runCli(args, {
+      cloud,
+      env,
+      device: WITH_OS,
+    });
+    expect(stderr).toContain("a device may have been created");
+    expect(code).toBe(1);
+    expect(types(device)).not.toContain("erase-region");
+  });
+
+  test("finishes, and names the device, where nothing can be stored", async () => {
+    const home = temporaryDir();
+    // A file where the folder should be.
+    fs.writeFileSync(path.join(home, "config"), "");
+    const { code, stderr, device } = await runCli(args, {
+      cloud: await fakeCloud(),
+      env,
+      home,
+      device: NEW,
+    });
+    expect(stderr).toContain("--obniz_id 1234-5678");
+    expect(code).toBe(0);
+    expect(types(device)).toContain("devicekey");
+  });
+
+  test("writes nothing if the device of --obniz_id has no device key", async () => {
+    const devices = () => ({
+      edges: [{ node: { id: "1234-5678", description: "", devicekey: null } }],
+    });
+    const { code, stderr, device } = await runCli(
+      [...args, "--obniz_id", "1234-5678"],
+      { cloud: await fakeCloud({ devices }), env, device: WITH_OS },
+    );
+    expect(stderr).toContain("has no devicekey");
+    expect(code).toBe(1);
+    expect(device).toEqual([]);
+  });
 
   test("creates nothing if the hardware does not answer", async () => {
     const cloud = await fakeCloud();

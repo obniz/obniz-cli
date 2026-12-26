@@ -5,10 +5,13 @@ import { runProgram } from "./program.js";
 
 /** Runs one command line and returns its exit code. */
 export async function main(argv: string[]): Promise<ExitCode> {
-  // The reader has gone away, as in "obniz-cli os:list | head -1".
-  process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-    process.exit(error.code === "EPIPE" ? ExitCode.Ok : ExitCode.Failure);
-  });
+  // When the reader has gone away, as in "obniz-cli os:flash | grep -m1 Connected", the work goes
+  // on: a device must not be left half written.
+  for (const stream of [process.stdout, process.stderr]) {
+    stream.on("error", (error: NodeJS.ErrnoException) => {
+      if (error.code !== "EPIPE") process.exit(ExitCode.Failure);
+    });
+  }
 
   try {
     await runProgram(argv);
