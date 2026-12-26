@@ -83,7 +83,7 @@ obniz-cli os:flash -p AUTO
 obniz-cli os:flash
 ```
 
-If something does not work, `--debug` shows everything that is sent and received.
+If something does not work, `--debug` shows details, such as everything that the device sends. This can include the device key and the Wi-Fi password, so do not publish it as it is.
 
 ## os:flash-create
 

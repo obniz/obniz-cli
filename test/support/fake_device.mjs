@@ -12,6 +12,7 @@
 //   devicekey  key that is already stored on the device
 //   silent     the device never answers (not in boot mode, wrong cable ...)
 //   failAt     flash offset whose write is answered with an error
+//   unplugAt   flash offset, or "all" for os:erase: the cable is pulled out while this is erased
 //   prints     text that obnizOS writes as soon as the port is open
 //   unplugged  no serial port at all
 
@@ -48,6 +49,7 @@ const chip = {
   baud: ROM_BAUD,
   signals: { dtr: false, rts: false },
   port: null, // the open port, if any
+  unplug: null, // pulls the cable out
   slip: null, // packet being received
   escaped: false,
   region: null, // flash region being written
@@ -169,7 +171,7 @@ function command(request) {
     case 0x10: // FLASH_DEFL_BEGIN: erases the region
       chip.region = { offset: word(3), size: word(0), data: [] };
       log("erase-region", { offset: word(3), size: word(0) });
-      return reply();
+      return start.unplugAt === word(3) ? chip.unplug() : reply();
     case 0x11: // FLASH_DEFL_DATA
       if (start.failAt === chip.region.offset) return reply(0, [1, 0x06]);
       chip.region.data.push(Buffer.from(payload()));
@@ -190,7 +192,7 @@ function command(request) {
       chip.flash.clear();
       chip.devicekey = null;
       log("erase-all");
-      return reply();
+      return start.unplugAt === "all" ? chip.unplug() : reply();
     default:
       log("unknown-command", { op });
       return reply(0, [1, 0x05]);
@@ -256,15 +258,31 @@ binding.open = async (options) => {
   const port = await MockBinding.open(options);
   chip.port = port;
   log("open", { baud: options.baudRate });
-  port.write = async (data) => receive(Buffer.from(data));
-  port.set = async (options) => setSignals(options);
+
   // An open port keeps the program running.
   const alive = setInterval(() => {}, 1000);
-  const close = port.close;
+  const { close, read } = port;
   port.close = async () => {
     clearInterval(alive);
     await close.call(port);
   };
+
+  // A pulled cable ends the pending read, and everything after it fails.
+  let gone = null;
+  const pulled = new Promise((_, reject) => {
+    chip.unplug = () => {
+      gone = Object.assign(new Error("Device lost"), { disconnected: true });
+      reject(gone);
+    };
+  });
+  pulled.catch(() => {});
+  const whilePlugged = (work) => async (value) => {
+    if (gone) throw gone;
+    work(value);
+  };
+  port.read = (...args) => Promise.race([pulled, read.apply(port, args)]);
+  port.write = whilePlugged((data) => receive(Buffer.from(data)));
+  port.set = whilePlugged(setSignals);
   if (start.prints) setTimeout(printSlowly, 50, Buffer.from(start.prints));
   return port;
 };

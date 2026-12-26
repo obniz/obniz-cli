@@ -4,13 +4,19 @@ import type { SerialPortSelect } from "../../../types.js";
 import type { Logger } from "../../logger/index.js";
 import { loadEsptool, loadWebSerial } from "../../usb.js";
 
-type Stub = Awaited<ReturnType<ESPLoader["runStub"]>>;
+interface Connection {
+  /** The flashing program that runs on the chip. */
+  stub: Awaited<ReturnType<ESPLoader["runStub"]>>;
+  chip: ESPLoader;
+  /** Waits for a step of the flashing program, but fails at once when the connection is lost. */
+  unlessLost<Result>(step: Promise<Result>): Promise<Result>;
+}
 
 /** Restarts the chip in its bootloader, runs the flashing program on it, and disconnects afterwards. */
 export async function withBootloader<Result>(
   port: SerialPortSelect,
   logger: Pick<Logger, "log" | "debug" | "error">,
-  work: (stub: Stub, chip: ESPLoader) => Promise<Result>,
+  work: (connection: Connection) => Promise<Result>,
 ): Promise<Result> {
   const { ESP_ROM_BAUD, ESPLoader } = await loadEsptool();
   const device = await (await loadWebSerial()).findPort(port.portname);
@@ -20,6 +26,13 @@ export async function withBootloader<Result>(
       ExitCode.NotFound,
     );
   }
+
+  // When the cable is pulled out, the library waits for an answer until its timeout, which can
+  // be minutes, and then forever for the end of the connection.
+  let isOpen = false;
+  device.addEventListener("open", () => (isOpen = true));
+  device.addEventListener("close", () => (isOpen = false));
+
   await device.open({
     baudRate: ESP_ROM_BAUD,
     dataBits: 8,
@@ -30,11 +43,22 @@ export async function withBootloader<Result>(
   try {
     await chip.initialize();
     const stub = await chip.runStub();
+    // Closes the port and opens it again.
     await stub.setBaudrate(port.baud);
-    return await work(stub, chip);
+
+    const lost = new Promise<never>((_, reject) => {
+      const error = new CliError("The connection to the device was lost.");
+      device.addEventListener("close", () => reject(error));
+    });
+    lost.catch(() => {});
+    return await work({
+      stub,
+      chip,
+      unlessLost: (step) => Promise.race([lost, step]),
+    });
   } finally {
     logger.debug("Disconnecting");
-    await chip.disconnect();
+    if (isOpen) await chip.disconnect();
     await device.close();
     logger.debug("Disconnected");
   }

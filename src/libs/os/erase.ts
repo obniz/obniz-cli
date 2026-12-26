@@ -4,6 +4,8 @@ import { withBootloader } from "./serial/bootloader.js";
 
 export const erase = async (port: SerialPortSelect) => {
   const logger = getLogger();
-  await withBootloader(port, logger, (stub) => stub.eraseFlash());
+  await withBootloader(port, logger, ({ stub, unlessLost }) =>
+    unlessLost(stub.eraseFlash()),
+  );
   logger.log("Finished erasing");
 };

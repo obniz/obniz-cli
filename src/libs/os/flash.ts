@@ -75,7 +75,9 @@ export async function flash(
   report("CONNECT", 0);
   stepLogger.updateStatus(`Opening Serial Port ${chalk.green(port.portname)}`);
   try {
-    await withBootloader(port, new DebugLogger(logger), async (stub, chip) => {
+    const debugLogger = new DebugLogger(logger);
+    await withBootloader(port, debugLogger, async (connection) => {
+      const { stub, chip, unlessLost } = connection;
       report("CONNECT", 100);
       stepLogger.updateStatus(`Connected.`);
       logger.debug(
@@ -86,25 +88,21 @@ export async function flash(
       try {
         await beforeWrite?.();
       } catch (error) {
-        await stub.hardReset();
+        await stub.hardReset().catch(() => {});
         throw error;
       }
       report("PREPARE_FLASH", 100);
 
       for (const { name, offset, bin, step } of partitions) {
         stepLogger.updateStatus(`${name} writing...`);
-        await stub.flashData(
-          bin,
-          (bytesWritten, totalBytes) => {
-            const percentage = (bytesWritten / totalBytes) * 100;
-            report(step, percentage);
-            stepLogger.updateStatus(
-              `${name} writing... ${Math.floor(percentage)}%`,
-            );
-          },
-          offset,
-          true,
-        );
+        const update = (bytesWritten: number, totalBytes: number) => {
+          const percentage = (bytesWritten / totalBytes) * 100;
+          report(step, percentage);
+          stepLogger.updateStatus(
+            `${name} writing... ${Math.floor(percentage)}%`,
+          );
+        };
+        await unlessLost(stub.flashData(bin, update, offset, true));
         await wait(100);
       }
     });

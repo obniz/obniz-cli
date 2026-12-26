@@ -135,6 +135,24 @@ describe.concurrent("os:flash", () => {
     expect(code).toBe(1);
   });
 
+  test.each([
+    ["os:flash", { unplugAt: 0x10000 }, "erase-region"],
+    ["os:erase", { unplugAt: "all" }, "erase-all"],
+  ])(
+    "%s ends with 1 at once if the cable is pulled out",
+    async (command, state, last) => {
+      const { code, stderr, device } = await runCli([command, "-p", PORT], {
+        cloud: await fakeCloud(),
+        device: state,
+      });
+      const end = Date.now();
+      expect(stderr).toContain("The connection to the device was lost.");
+      expect(code).toBe(1);
+      expect(device.at(-1)?.type).toBe(last);
+      expect(end - (device.at(-1)?.at ?? 0)).toBeLessThan(2000);
+    },
+  );
+
   test("ends with 1 if the device refuses a write", async () => {
     const { code, device } = await runCli(["os:flash", "-p", PORT], {
       cloud: await fakeCloud(),
