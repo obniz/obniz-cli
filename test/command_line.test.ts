@@ -35,6 +35,15 @@ describe("help and version", () => {
     expect(stdout).not.toContain("--obniz_id");
   });
 
+  test.concurrent.each([[["run", "--help"]], [["help", "run"]]])(
+    "a command with one word: %j",
+    async (args) => {
+      const { code, stdout } = await runCli(args);
+      expect(stdout).toContain("Usage: obniz run [options] <obnizID> <file>");
+      expect(code).toBe(0);
+    },
+  );
+
   test.concurrent.each([
     [["device", "--help"], 0],
     [["device"], 2],
@@ -49,11 +58,14 @@ describe("help and version", () => {
 test("every option of every command reaches the command under its own name", () => {
   const program = buildProgram();
   for (const { name, options } of commands) {
-    const [noun, verb] = name.split(" ");
-    const known = program.commands
-      .find((c) => c.name() === noun)
-      ?.commands.find((c) => c.name() === verb)
-      ?.options.map((o) => o.attributeName());
+    const known = name
+      .split(" ")
+      .reduce((parent, word) => {
+        const found = parent.commands.find((c) => c.name() === word);
+        if (!found) throw new Error(`There is no ${name}`);
+        return found;
+      }, program)
+      .options.map((o) => o.attributeName());
     for (const [key, schema] of Object.entries(options)) {
       const flag = flags.get(schema);
       if (!flag) throw new Error(`${key} of ${name} has no flag`);
@@ -62,12 +74,13 @@ test("every option of every command reaches the command under its own name", () 
   }
 });
 
-test("only arguments can be required", () => {
+test("the help says of every option that it is required", () => {
   for (const { name, options } of commands) {
     const { error } = z.object(options).safeParse({});
     for (const { path } of error?.issues ?? []) {
       const flag = flags.get(options[String(path[0])]);
-      expect(flag?.flags, name).toMatch(/^</);
+      if (flag && isArgument(flag)) expect(flag.flags, name).toMatch(/^</);
+      else expect(flag?.help, name).toContain("(required)");
     }
   }
 });
@@ -90,6 +103,15 @@ describe("a wrong call ends with 2 and says what is wrong on stderr", () => {
     [["device", "ota", "1234-5678"], "add --yes to do it"],
     [["app", "config", "1234-5678"], "Nothing to change"],
     [["app", "uninstall", "1234-5678"], "add --yes to do it"],
+    [["run", "1234-5678"], "missing required argument 'file'"],
+    [["run", "1234-5678", "a.mjs", "--timeout", "0"], "--timeout: "],
+    [["io", "write", "1234-5678", "0", "1"], "<on|off>: must be on or off"],
+    [["io", "read", "1234-5678", "io0"], "<pin>: must be the number of a pin"],
+    [["pwm", "write", "1234-5678", "0", "101"], "<duty>: "],
+    [["i2c", "read", "1234-5678", "0x80", "1"], "<address>: "],
+    [["i2c", "read", "1234-5678", "0x68", "1"], "--sda: must be the number"],
+    [["i2c", "write", "1234-5678", "0x68", "256"], "<bytes...>: "],
+    [["display", "print", "1234-5678", "あ"], "<text>: must be ASCII"],
     [["api", "query", "@missing.graphql"], "missing.graphql cannot be read"],
     [["api", "query", "{ user { id } }", "--variables", "{"], "not valid JSON"],
     [["operation", "show"], "Give the name of the operation"],
@@ -149,6 +171,7 @@ describe("spellings of earlier versions", () => {
     [["os:config", "-c=missing.json"]],
     [["os:config", "--config=missing.json"]],
     [["--config", "missing.json", "os:config"]],
+    [["--config", "missing.json", "os", "config"]],
     [["os:config", "--debugserial", "-c", "missing.json"]],
   ])("%j", async (args) => {
     const { code, stderr } = await runCli(args);

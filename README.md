@@ -2,7 +2,7 @@
 
 [日本語はこちら](./README-ja.md)
 
-obniz-cli is the command line tool of obniz. It writes obnizOS to devices such as the ESP32 and sets up their network, for one device as well as for thousands of them. It also works with the devices on obniz Cloud: list them, see whether they are online, change their settings, update them, install apps.
+obniz-cli is the command line tool of obniz. It writes obnizOS to devices such as the ESP32 and sets up their network, for one device as well as for thousands of them. It also works with the devices on obniz Cloud: list them, see whether they are online, change their settings, update them, install apps, and control them with JavaScript.
 
 About obniz: https://obniz.com/
 
@@ -16,6 +16,12 @@ This lists the devices of your account that are offline:
 
 ```shell
 obniz device list --offline
+```
+
+This runs your JavaScript with a device, and prints the result:
+
+```shell
+obniz run 1234-5678 ./measure.mjs
 ```
 
 ## Install
@@ -47,6 +53,19 @@ It also installs where there is no USB, such as in a container. Only the command
 | `device register`    | Make a device yours with the QR code on it                  |
 | `device update`      | Change the settings of a device                             |
 | `device ota`         | Update obnizOS of an online device through the network      |
+| **Device control**   |                                                             |
+| `run`                | Run a JavaScript file that controls a device                |
+| `io read`            | Show whether a pin is on or off                             |
+| `io write`           | Turn a pin on or off                                        |
+| `ad read`            | Show the voltage of a pin                                   |
+| `pwm write`          | Put a PWM signal on a pin                                   |
+| `i2c read`           | Read bytes from a part on the I2C bus                       |
+| `i2c write`          | Write bytes to a part on the I2C bus                        |
+| `uart read`          | Show what arrives on a UART                                 |
+| `uart write`         | Send a text on a UART                                       |
+| `display print`      | Show a text on the display                                  |
+| `display clear`      | Clear the display                                           |
+| `ble scan`           | List the Bluetooth LE devices around a device               |
 | **Apps**             |                                                             |
 | `app install`        | Install an app on a device                                  |
 | `app config`         | Change the settings of the app on a device                  |
@@ -159,6 +178,44 @@ obniz api query @request.graphql --variables '{"id": "1234-5678"}'
 ```
 
 `api query` refuses a request that changes something. `api mutate` is for those, and does not ask before it does something.
+
+## Device control
+
+`run` runs a JavaScript file that controls a device with [obniz.js](https://docs.obniz.com/reference/sdk/), which is included. The code runs on your machine. The device can be anywhere, as long as it is online.
+
+```js
+// measure.mjs
+export default async (obniz) => {
+  obniz.io0.output(true);
+  await obniz.wait(1000);
+  return await obniz.ad1.getWait();
+};
+```
+
+```shell
+obniz run 1234-5678 ./measure.mjs
+```
+
+The file exports a function, which gets the connected device. What the function returns is printed. When it has finished, the device is reset, which turns all outputs off. `obniz.resetOnDisconnect(false)` in the code leaves them as they are.
+
+It stops after 60 seconds, or after the time that you give with `--timeout`. Code that never waits for anything cannot be stopped like that, only with Ctrl+C.
+
+For single steps, there are commands that need no file:
+
+```shell
+obniz io write 1234-5678 0 on
+obniz ad read 1234-5678 1
+obniz i2c read 1234-5678 0x68 2 --sda 4 --scl 5
+obniz ble scan 1234-5678
+```
+
+They leave the device as it is then. A pin that you turn on stays on after the command.
+
+If the device has an access token, you need the permission `device_control`, which `obniz auth status` shows. The sign-in does not have it yet, so use an [API key](#api-key) that does.
+
+By default, only one program at a time can be connected to a device. While an app uses it, these commands end with exit code 7. "API Max Concurrent" in the settings of the device on obniz Cloud allows more.
+
+Bluetooth LE works with obnizOS 3 to 7, not yet with obnizOS 8, which is in beta.
 
 ## Serial port
 
@@ -298,11 +355,21 @@ obniz-cli asks questions only in a terminal. Elsewhere it stops and says which o
 | 4         | not found                       |
 | 5         | the device is offline           |
 | 6         | time is up                      |
+| 7         | the device is in use            |
 | 130       | canceled with Ctrl+C            |
 
 ### With coding agents
 
-Reading and changing are different commands, so you can let a coding agent use only the ones that read. In Claude Code, these permission rules do that:
+With `obniz run`, a coding agent can write code, try it on the real device, look at the result and correct it. A Skill tells Claude Code how to work with a device:
+
+```shell
+claude plugin marketplace add obniz/obniz-cli
+claude plugin install obniz-cli@obniz
+```
+
+For other agents, copy [its folder](./skills/obniz) to the place where they look for Skills.
+
+Reading and changing are different commands, so you can let an agent use the ones that read, and decide each time about those that move something real. In Claude Code, these permission rules do that:
 
 ```json
 {
@@ -313,6 +380,14 @@ Reading and changing are different commands, so you can let a coding agent use o
       "Bash(obniz device watch *)",
       "Bash(obniz operation list *)",
       "Bash(obniz operation show *)"
+    ],
+    "ask": [
+      "Bash(obniz run *)",
+      "Bash(obniz io *)",
+      "Bash(obniz pwm *)",
+      "Bash(obniz i2c *)",
+      "Bash(obniz uart *)",
+      "Bash(obniz display *)"
     ]
   }
 }

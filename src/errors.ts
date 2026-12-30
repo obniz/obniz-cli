@@ -13,6 +13,8 @@ export const ExitCode = {
   Offline: 5,
   /** What was waited for did not happen in time. */
   Timeout: 6,
+  /** Another program is connected to the device, and it does not take more connections. */
+  InUse: 7,
   /** Ctrl+C in a prompt. */
   Canceled: 130,
 } as const;
