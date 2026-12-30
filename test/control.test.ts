@@ -189,6 +189,15 @@ describe.concurrent("the commands for single parts", () => {
     expect([code, stdout]).toEqual([1, ""]);
   }, 20_000);
 
+  test("Node.js with --no-deprecation", async () => {
+    const online = await onlineDevice();
+    const { code, stdout, stderr } = await runCli(["io", "read", ID, "0"], {
+      online,
+      env: { ...env, NODE_OPTIONS: "--no-deprecation" },
+    });
+    expect([code, stdout, stderr]).toEqual([0, "on\n", ""]);
+  });
+
   test("ble scan with obnizOS 8", async () => {
     const online = await onlineDevice({ firmware: "8.0.0-beta.9" });
     const { code, stderr } = await call(`ble scan ${ID}`, online);
@@ -355,7 +364,7 @@ export default async (obniz) => {
       { online },
     ).finished;
     expect(stderr).toMatch(
-      /code\.mjs:2\n {2}await obniz\.nothing\.getWait\(\);/,
+      /code\.mjs:2\r?\n {2}await obniz\.nothing\.getWait\(\);/,
     );
     expect(stderr).toContain("TypeError: Cannot read properties of undefined");
     expect(code).toBe(1);
@@ -370,7 +379,7 @@ export default async (obniz) => {
 };`,
       { online },
     ).finished;
-    expect(stderr).toMatch(/code\.mjs:2\n {2}obniz\.io0\.output\(true;/);
+    expect(stderr).toMatch(/code\.mjs:2\r?\n {2}obniz\.io0\.output\(true;/);
     expect(stderr).toContain("SyntaxError");
     expect(code).toBe(1);
 

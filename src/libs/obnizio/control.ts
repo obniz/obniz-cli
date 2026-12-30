@@ -55,7 +55,12 @@ type Refusal = number | string | undefined;
 
 /** obniz.js, which does not say by itself why it could not connect. */
 async function open(token: string, id: string) {
+  // Early versions of Node.js 22 warn about a module that obniz.js needs. With --no-deprecation
+  // they do not, and this property is read-only.
+  const warns = !process.noDeprecation;
+  if (warns) process.noDeprecation = true;
   const { default: Obniz } = await import("obniz");
+  if (warns) process.noDeprecation = false;
 
   class Connection extends Obniz {
     /** HTTP status, code of obniz Cloud or message of the first thing that went wrong. */
