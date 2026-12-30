@@ -1,0 +1,27 @@
+query getDevices(
+  $sort: String!
+  $skip: skip!
+  $hw: String
+  $status: String
+  $serialCode: String
+) {
+  devices(
+    first: 50
+    skip: $skip
+    hw: $hw
+    status: $status
+    serialCode: $serialCode
+    sort: $sort
+    order: "desc"
+  ) {
+    totalCount
+    pageInfo {
+      hasNextPage
+    }
+    edges {
+      node {
+        ...deviceDetails
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+query getDevice($id: String!) {
+  devices(id: $id) {
+    edges {
+      node {
+        ...deviceDetails
+      }
+    }
+  }
+}

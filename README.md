@@ -2,14 +2,20 @@
 
 [日本語はこちら](./README-ja.md)
 
-obniz-cli writes obnizOS to devices such as the ESP32, creates devices on obniz Cloud and sets up their network. It is made for one device as well as for thousands of them.
+obniz-cli is the command line tool of obniz. It writes obnizOS to devices such as the ESP32 and sets up their network, for one device as well as for thousands of them. It also works with the devices on obniz Cloud: list them, see whether they are online, change their settings, update them, install apps.
 
 About obniz: https://obniz.com/
 
 This creates a device on obniz Cloud, writes obnizOS and its device key to the connected hardware, and configures the Wi-Fi:
 
 ```shell
-obniz-cli os:flash-create -p AUTO --config ./wifi-config.json
+obniz os flash-create -p AUTO --config ./wifi-config.json
+```
+
+This lists the devices of your account that are offline:
+
+```shell
+obniz device list --offline
 ```
 
 ## Install
@@ -20,41 +26,62 @@ You need [Node.js](https://nodejs.org/) 22.13 or later, on macOS, Windows or Lin
 npm install -g obniz-cli
 ```
 
+The command is `obniz`. `obniz-cli` is another name for it. To run it without installing it, use `npx obniz-cli`: `npx obniz` is something else, the JavaScript library [obniz.js](https://github.com/obniz/obniz).
+
 It also installs where there is no USB, such as in a container. Only the commands that use a serial port need the packages for USB.
 
 ## Usage
 
-`obniz-cli --help` lists the commands, and `obniz-cli <command> --help` the options of a command.
+`obniz --help` lists the commands, and `obniz <command> --help` the options of a command.
 
 | Command              |                                                             |
 | -------------------- | ----------------------------------------------------------- |
-| `signin`             | Sign in to obniz Cloud with the browser                     |
-| `signout`            | Sign out                                                    |
-| `user:info`          | Show who is signed in                                       |
-| `os:flash-create`    | Create a device on obniz Cloud, write obnizOS, configure it |
-| `os:flash`           | Write obnizOS to a device, and configure it                 |
-| `os:config`          | Configure a device that already has obnizOS                 |
-| `os:config-via-wifi` | Send network settings to new devices nearby over Wi-Fi      |
-| `os:erase`           | Erase everything on a device                                |
-| `os:list`            | List the kinds of hardware and the versions of obnizOS      |
-| `os:log`             | Show what a device writes to its serial port, until Ctrl+C  |
-| `os:ports`           | List the serial ports of this machine                       |
-| `operation:list`     | List your operations                                        |
-| `operation:info`     | List the indications of an operation                        |
+| **Account**          |                                                             |
+| `auth login`         | Sign in to obniz Cloud with the browser                     |
+| `auth logout`        | Sign out                                                    |
+| `auth status`        | Show who is signed in, and with which permissions           |
+| **Devices**          |                                                             |
+| `device list`        | List your devices                                           |
+| `device get`         | Show a device: connection, settings, metadata               |
+| `device watch`       | Show when a device goes online or offline                   |
+| `device register`    | Make a device yours with the QR code on it                  |
+| `device update`      | Change the settings of a device                             |
+| `device ota`         | Update obnizOS of an online device through the network      |
+| **Apps**             |                                                             |
+| `app install`        | Install an app on a device                                  |
+| `app config`         | Change the settings of the app on a device                  |
+| `app uninstall`      | Uninstall the app from a device                             |
+| **Operations**       |                                                             |
+| `operation list`     | List your operations                                        |
+| `operation show`     | List the indications of an operation and how far they are   |
+| **obnizOS**          |                                                             |
+| `os flash-create`    | Create a device on obniz Cloud, write obnizOS, configure it |
+| `os flash`           | Write obnizOS to a device, and configure it                 |
+| `os config`          | Configure a device that already has obnizOS                 |
+| `os config-via-wifi` | Send network settings to new devices nearby over Wi-Fi      |
+| `os erase`           | Erase everything on a device                                |
+| `os list`            | List the kinds of hardware and the versions of obnizOS      |
+| `os monitor`         | Show what a device writes to its serial port, until Ctrl+C  |
+| `os ports`           | List the serial ports of this machine                       |
+| **Everything else**  |                                                             |
+| `api query`          | Send a GraphQL query, which only reads                      |
+| `api mutate`         | Send a GraphQL mutation, which changes something            |
+
+The names of earlier versions, such as `os:flash`, [still work](#names-in-earlier-versions).
 
 ## Signing in
 
 The commands that use your account on obniz Cloud need a sign-in or an API key.
 
 ```shell
-obniz-cli signin
+obniz auth login
 ```
 
-This opens a page of obniz Cloud. When you have approved it, obniz-cli shows your mail address. `obniz-cli user:info` shows it again later.
+This opens a page of obniz Cloud. When you have approved it, obniz-cli shows your mail address. `obniz auth status` shows it again later.
 
 If the page does not open by itself, open the address on the screen. `--no-browser` only shows the address. The browser has to run on the same machine.
 
-The sign-in is kept in `~/.config/obniz/storage.json`, on Windows in `%APPDATA%\obniz\storage.json`. `obniz-cli signout` removes it.
+The sign-in is kept in `~/.config/obniz/storage.json`, on Windows in `%APPDATA%\obniz\storage.json`. `obniz auth logout` removes it.
 
 ### API key
 
@@ -62,35 +89,101 @@ With an API key you need no sign-in. Create one in the developer console of obni
 
 ```shell
 export OBNIZ_TOKEN="your API key"
-obniz-cli os:flash-create -p AUTO
+obniz device list
 ```
 
 If there are several, `--token` goes before `OBNIZ_TOKEN`, and `OBNIZ_TOKEN` before the sign-in.
 
-## Serial port
+## Devices on obniz Cloud
 
-Connect the device to your machine. `os:ports` lists the ports.
+`device list` shows all of them, the newest first. `--online`, `--offline`, `--status`, `--hardware` and `--serial-code` choose some of them.
 
 ```shell
-obniz-cli os:ports
+obniz device list
+```
+
+```
+ID         STATE    HARDWARE  OBNIZOS  DESCRIPTION
+1234-5678  online   esp32w    7.1.0    living room
+2345-6789  offline  m5stickc  7.0.0    garage
+```
+
+`device get` shows one device, and `device watch` its connection now and each time it changes, until Ctrl+C.
+
+```shell
+obniz device get 1234-5678
+obniz device watch 1234-5678
+```
+
+A script can wait until a device is online:
+
+```shell
+obniz device watch 1234-5678 --until online --timeout 60
+```
+
+To make a device yours, give the content of the QR code on it:
+
+```shell
+obniz device register https://obniz.com/sn/...
+```
+
+`device update` changes the settings that you give. All others stay as they are.
+
+```shell
+obniz device update 1234-5678 --description "living room" --metadata floor=2
+```
+
+`device ota` updates obnizOS through the network, to the latest version or to the one that you give with `--version`. The device must be online, and restarts.
+
+```shell
+obniz device ota 1234-5678
+```
+
+### Apps
+
+```shell
+obniz app install 1234-5678 wa_MTIz --set interval=60
+obniz app config 1234-5678 --set interval=30
+obniz app uninstall 1234-5678
+```
+
+`wa_MTIz` is the ID of the app, which its page on obniz Cloud shows. `app config` changes the settings that you give. All others stay as they are.
+
+### Everything else: the API
+
+`api` sends any request to the [GraphQL API of obniz Cloud](https://docs.obniz.com/reference/cloud/cloudapi), with your sign-in or API key, and prints the answer.
+
+```shell
+obniz api query '{ user { name plan } }'
+obniz api query @request.graphql --variables '{"id": "1234-5678"}'
+```
+
+`api query` refuses a request that changes something. `api mutate` is for those, and does not ask before it does something.
+
+## Serial port
+
+Connect the device to your machine. `os ports` lists the ports.
+
+```shell
+obniz os ports
 ```
 
 Choose one with `-p`. `AUTO` takes the one that looks most like a device. Without `-p`, you choose from a list.
 
 ```shell
-obniz-cli os:flash -p /dev/tty.usbserial-0001
-obniz-cli os:flash -p AUTO
-obniz-cli os:flash
+obniz os flash -p /dev/tty.usbserial-0001
+obniz os flash -p AUTO
+obniz os flash
 ```
 
 If something does not work, `--debug` shows details, such as everything that the device sends. This can include the device key and the Wi-Fi password, so do not publish it as it is.
 
-## os:flash-create
+## os flash-create
 
 Creates a device on obniz Cloud, writes obnizOS to the connected hardware, and writes the device key of the new device to it. The device belongs to the account of the sign-in or of the API key.
 
 ```shell
-obniz-cli os:flash-create -p AUTO --hardware m5stickc --description "obniz for my home"
+obniz os flash-create -p AUTO --hardware m5stickc --description "obniz for my home"
 ```
 
 ```
@@ -103,10 +196,11 @@ Flashing obnizOS :  app writing...
 Flashing obnizOS :  partition writing...
 Flashing obnizOS :  Flashed
 ✔ Configure: Success
+1234-5678 is on /dev/tty.usbserial-0001 with obnizOS 7.1.0 for m5stickc.
 ```
 
-- `--hardware` is the kind of hardware, `esp32w` by default. `obniz-cli os:list` shows all of them.
-- `--version` is the version of obnizOS, by default the latest one. `obniz-cli os:list --hardware m5stickc` shows all of them.
+- `--hardware` is the kind of hardware, `esp32w` by default. `obniz os list` shows all of them.
+- `--version` is the version of obnizOS, by default the latest one. `obniz os list --hardware m5stickc` shows all of them.
 - `--config` also sets up the network. See [Network settings](#network-settings).
 
 The device is created when the connection to the hardware works, and before anything is written. If obniz Cloud does not create it, the hardware stays as it is.
@@ -117,16 +211,16 @@ If something fails after that, the next run asks whether to go on with the devic
 
 If you have created a facility and an operation on obniz Cloud, obniz-cli can take the network settings from there and report the result. With an API key, the people who do the work do not need your account.
 
-`--operation` is the name of the operation, and `--indication` the ID of the indication.
+`--operation` is the name of the operation, and `--indication` the ID of the indication. `obniz operation list` and `obniz operation show <name>` show them.
 
 ```shell
-obniz-cli os:flash-create --operation obnizBuilding --indication ob-0
+obniz os flash-create --operation obnizBuilding --indication ob-0
 ```
 
 To work on one device after another, use `next`. It takes the next indication that is not finished.
 
 ```shell
-obniz-cli os:flash-create --operation obnizBuilding --indication next
+obniz os flash-create --operation obnizBuilding --indication next
 ```
 
 ### Serial codes (for partners)
@@ -134,32 +228,32 @@ obniz-cli os:flash-create --operation obnizBuilding --indication next
 Partners of obniz can bind the new device to a serial code.
 
 ```shell
-obniz-cli os:flash-create -p AUTO --hardware m5stickc --bindtoken
+obniz os flash-create -p AUTO --hardware m5stickc --bindtoken
 ```
 
 obniz-cli then waits for the content of the QR code, for example from a barcode reader. `--serial_token` gives it on the command line.
 
-## os:flash
+## os flash
 
 Writes only obnizOS.
 
 ```shell
-obniz-cli os:flash -p AUTO
+obniz os flash -p AUTO
 ```
 
 To set up the device too, give its obnizID. The device key is taken from obniz Cloud.
 
 ```shell
-obniz-cli os:flash -p AUTO --id 0000-0000 --config ./wifi-config.json
+obniz os flash -p AUTO --id 0000-0000 --config ./wifi-config.json
 ```
 
 Or give the device key itself. It needs the quotes.
 
 ```shell
-obniz-cli os:flash -p AUTO --devicekey "your device key" --config ./wifi-config.json
+obniz os flash -p AUTO --devicekey "your device key" --config ./wifi-config.json
 ```
 
-`os:config` does the same with a device that already has obnizOS.
+`os config` does the same with a device that already has obnizOS.
 
 ## Network settings
 
@@ -167,12 +261,12 @@ obniz-cli os:flash -p AUTO --devicekey "your device key" --config ./wifi-config.
 
 obnizOS 3.4.5 and older uses [another format](./docs/config-345andolder.md).
 
-## os:config-via-wifi
+## os config-via-wifi
 
 Sends the same network settings to many devices, with [the Wi-Fi of your machine](https://docs.obniz.com/reference/obnizos-for-esp32/settings/setting-via-browser) instead of a cable.
 
 ```shell
-obniz-cli os:config-via-wifi --config ./wifi-config.json
+obniz os config-via-wifi --config ./wifi-config.json
 ```
 
 1. Start the command. It goes on until Ctrl+C.
@@ -187,7 +281,13 @@ A device in setting mode, which it enters if you hold its button after the start
 
 ## In scripts
 
-obniz-cli asks questions only in a terminal. Elsewhere it stops and says which option is missing.
+Results go to stdout. Everything else, such as progress and error messages, goes to stderr. With `--json`, the result is JSON:
+
+```shell
+obniz device list --offline --json | jq -r '.[].id'
+```
+
+obniz-cli asks questions only in a terminal. Elsewhere it stops and says which option is missing. `os erase`, `device ota` and `app uninstall` ask before they start. `--yes` answers that.
 
 | Exit code | Meaning                         |
 | --------- | ------------------------------- |
@@ -196,9 +296,43 @@ obniz-cli asks questions only in a terminal. Elsewhere it stops and says which o
 | 2         | wrong option or missing value   |
 | 3         | not signed in, or no permission |
 | 4         | not found                       |
+| 5         | the device is offline           |
+| 6         | time is up                      |
 | 130       | canceled with Ctrl+C            |
 
-Error messages go to stderr.
+### With coding agents
+
+Reading and changing are different commands, so you can let a coding agent use only the ones that read. In Claude Code, these permission rules do that:
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(obniz device list *)",
+      "Bash(obniz device get *)",
+      "Bash(obniz device watch *)",
+      "Bash(obniz operation list *)",
+      "Bash(obniz operation show *)"
+    ]
+  }
+}
+```
+
+`api query` only reads too, but it can also show secrets, such as device keys.
+
+## Names in earlier versions
+
+These still work, and so does the command `obniz-cli`.
+
+| Earlier                                      | Now                         |
+| -------------------------------------------- | --------------------------- |
+| `signin`, `signout`                          | `auth login`, `auth logout` |
+| `user:info`                                  | `auth status`               |
+| `os:log`                                     | `os monitor`                |
+| `operation:info --operation <name>`          | `operation show <name>`     |
+| `os:flash`, `operation:list`, and all others | `os flash`, …               |
+
+`os:erase` does not ask, as before.
 
 ## Development
 

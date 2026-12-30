@@ -39,19 +39,32 @@ const written = (name: string, offset: number) => ({
 describe.concurrent("os:flash", () => {
   test("writes the three files of obnizOS to their places", async () => {
     const cloud = await fakeCloud();
-    const { code, stdout, device } = await runCli(["os:flash", "-p", PORT], {
-      cloud,
-      device: NEW,
-    });
+    const { code, stdout, stderr, device } = await runCli(
+      ["os:flash", "-p", PORT],
+      { cloud, device: NEW },
+    );
     expect(code).toBe(0);
-    expect(stdout).toContain("No configuration found. Finished.");
+    expect(stderr).toContain("No configuration found. Finished.");
     expect(device.filter(({ type }) => type === "write")).toMatchObject([
       written("bootloader", 0x1000),
       written("app", 0x10000),
       written("partition", 0x8000),
     ]);
     // Without a version, the newest one that is not a beta.
-    expect(stdout).toContain("version=7.1.0");
+    expect(stdout).toBe(`${PORT} has obnizOS 7.1.0 for esp32w.\n`);
+  });
+
+  test("--json writes only JSON to stdout", async () => {
+    const { code, stdout } = await runCli(
+      ["os", "flash", "-p", PORT, "--json"],
+      { cloud: await fakeCloud(), device: NEW },
+    );
+    expect(code).toBe(0);
+    expect(JSON.parse(stdout)).toEqual({
+      port: PORT,
+      hardware: "esp32w",
+      version: "7.1.0",
+    });
   });
 
   test("puts the bootloader of an esp32c3 at the start of the flash", async () => {
@@ -226,13 +239,9 @@ describe.concurrent("the serial port", () => {
     const cli = startCli(["os:log", "-p", PORT], { device: { prints } });
     await cli.waitFor(/ok$/);
     cli.child.kill("SIGINT");
-    expect((await cli.finished).stdout).toMatch(
-      new RegExp(`\\n${literal(prints)}$`),
-    );
+    expect((await cli.finished).stdout).toBe(prints);
   });
 });
-
-const literal = (text: string) => text.replace(/[[\]().*+?^$|\\]/g, "\\$&");
 
 describe.concurrent("os:config", () => {
   test("writes the network settings to a device that has a key", async () => {

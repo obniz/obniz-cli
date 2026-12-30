@@ -1,0 +1,5 @@
+mutation otaDevice($id: ID!, $version: String!) {
+  otaDevice(device: { id: $id, version: $version }) {
+    id
+  }
+}

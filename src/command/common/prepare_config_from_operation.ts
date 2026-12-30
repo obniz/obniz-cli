@@ -60,7 +60,7 @@ export const PrepareConfigFromOperation = async (input: {
 export const checkOperationPermission = async (token: string) => {
   if (await Operation.checkPermission(token)) return;
   throw new CliError(
-    "You don't have the permission for facilities, which operations need. Run 'obniz-cli signin' again, or use an API key that has it.",
+    "You don't have the permission for facilities, which operations need. Run 'obniz auth login' again, or use an API key that has it.",
     ExitCode.Auth,
   );
 };

@@ -27,7 +27,7 @@
 3. LEDがオンラインになったものを電源から外していく。
 
 ```
-obniz-cli os:config-via-wifi --config ~/Desktop/wifi2g.json
+obniz os config-via-wifi --config ~/Desktop/wifi2g.json
 ```
 
 ![](./images/viawifi.png)

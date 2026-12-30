@@ -5,7 +5,7 @@ export const PrepareToken = (input: { token?: string }): string => {
   const token = findToken(input.token);
   if (!token) {
     throw new CliError(
-      "Not signed in. Run 'obniz-cli signin', or give an API key with OBNIZ_TOKEN or --token.",
+      "Not signed in. Run 'obniz auth login', or give an API key with OBNIZ_TOKEN or --token.",
       ExitCode.Auth,
     );
   }

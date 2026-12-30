@@ -9,6 +9,10 @@ export const ExitCode = {
   Auth: 3,
   /** The device, serial port, operation, ... does not exist. */
   NotFound: 4,
+  /** The device is not connected to obniz Cloud. */
+  Offline: 5,
+  /** What was waited for did not happen in time. */
+  Timeout: 6,
   /** Ctrl+C in a prompt. */
   Canceled: 130,
 } as const;

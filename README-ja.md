@@ -2,14 +2,20 @@
 
 [English](./README.md)
 
-obniz-cli は、ESP32 などのデバイスへの obnizOS の書き込み、obniz Cloud でのデバイスの作成、Wi-Fi などのネットワーク設定を行うコマンドラインツールです。1 台だけの設定から、数千台をまとめて生産する場合まで使えます。
+obniz-cli は obniz のコマンドラインツールです。ESP32 などのデバイスへの obnizOS の書き込みと、Wi-Fi などのネットワーク設定を行います。1 台だけの設定から、数千台をまとめて生産する場合まで使えます。デバイスの一覧、接続状況の確認、設定の変更、OS の更新、アプリのインストールなど、obniz Cloud の操作もできます。
 
 obniz について: https://obniz.com/
 
 次の例では、obniz Cloud にデバイスを作成し、つないだハードウェアに obnizOS とデバイスキーを書き込み、`wifi-config.json` の Wi-Fi 設定まで済ませます。
 
 ```shell
-obniz-cli os:flash-create -p AUTO --config ./wifi-config.json
+obniz os flash-create -p AUTO --config ./wifi-config.json
+```
+
+次の例では、アカウントのデバイスのうち、オフラインのものを一覧にします。
+
+```shell
+obniz device list --offline
 ```
 
 ## インストール
@@ -20,41 +26,62 @@ obniz-cli os:flash-create -p AUTO --config ./wifi-config.json
 npm install -g obniz-cli
 ```
 
+コマンド名は `obniz` です。`obniz-cli` でも同じように動きます。インストールせずに使うときは `npx obniz-cli` とします。`npx obniz` は JavaScript ライブラリの [obniz.js](https://github.com/obniz/obniz) を指すため、このツールは動きません。
+
 コンテナなど、USB のない環境にもインストールできます。USB 用のパッケージが必要なのは、シリアルポートを使うコマンドだけです。
 
 ## 使い方
 
-`obniz-cli --help` でコマンドの一覧、`obniz-cli <コマンド> --help` でそのコマンドのオプションが表示されます。
+`obniz --help` でコマンドの一覧、`obniz <コマンド> --help` でそのコマンドのオプションが表示されます。
 
 | コマンド             |                                                                  |
 | -------------------- | ---------------------------------------------------------------- |
-| `signin`             | ブラウザで obniz Cloud にサインインする                          |
-| `signout`            | サインアウトする                                                 |
-| `user:info`          | サインイン中のユーザーを表示する                                 |
-| `os:flash-create`    | obniz Cloud にデバイスを作成し、obnizOS を書き込んで設定する     |
-| `os:flash`           | obnizOS を書き込んで設定する                                     |
-| `os:config`          | obnizOS が入っているデバイスを設定する                           |
-| `os:config-via-wifi` | 近くにある未設定のデバイスへ、Wi-Fi 経由でネットワーク設定を送る |
-| `os:erase`           | デバイスの中身をすべて消す                                       |
-| `os:list`            | 対応ハードウェアと obnizOS のバージョンの一覧を表示する          |
-| `os:log`             | デバイスがシリアルポートに出す内容を、Ctrl+C を押すまで表示する  |
-| `os:ports`           | このマシンのシリアルポートの一覧を表示する                       |
-| `operation:list`     | オペレーションの一覧を表示する                                   |
-| `operation:info`     | オペレーションの指示の一覧を表示する                             |
+| **アカウント**       |                                                                  |
+| `auth login`         | ブラウザで obniz Cloud にサインインする                          |
+| `auth logout`        | サインアウトする                                                 |
+| `auth status`        | サインイン中のユーザーと権限を表示する                           |
+| **デバイス**         |                                                                  |
+| `device list`        | デバイスの一覧を表示する                                         |
+| `device get`         | 1 台の接続状況、設定、メタデータを表示する                       |
+| `device watch`       | オンラインやオフラインになったことを表示する                     |
+| `device register`    | デバイスの QR コードを使って、自分のデバイスとして登録する       |
+| `device update`      | デバイスの設定を変える                                           |
+| `device ota`         | オンラインのデバイスの obnizOS を、ネットワーク経由で更新する    |
+| **アプリ**           |                                                                  |
+| `app install`        | デバイスにアプリをインストールする                               |
+| `app config`         | デバイスに入っているアプリの設定を変える                         |
+| `app uninstall`      | デバイスからアプリをアンインストールする                         |
+| **オペレーション**   |                                                                  |
+| `operation list`     | オペレーションの一覧を表示する                                   |
+| `operation show`     | オペレーションの指示の一覧と、その進み具合を表示する             |
+| **obnizOS**          |                                                                  |
+| `os flash-create`    | obniz Cloud にデバイスを作成し、obnizOS を書き込んで設定する     |
+| `os flash`           | obnizOS を書き込んで設定する                                     |
+| `os config`          | obnizOS が入っているデバイスを設定する                           |
+| `os config-via-wifi` | 近くにある未設定のデバイスへ、Wi-Fi 経由でネットワーク設定を送る |
+| `os erase`           | デバイスの中身をすべて消す                                       |
+| `os list`            | 対応ハードウェアと obnizOS のバージョンの一覧を表示する          |
+| `os monitor`         | デバイスがシリアルポートに出す内容を、Ctrl+C を押すまで表示する  |
+| `os ports`           | このマシンのシリアルポートの一覧を表示する                       |
+| **そのほかすべて**   |                                                                  |
+| `api query`          | GraphQL のクエリを送る（読み取りだけ）                           |
+| `api mutate`         | GraphQL のミューテーションを送る（変更する）                     |
+
+`os:flash` など、以前の書き方も[そのまま使えます](#以前の書き方)。
 
 ## サインイン
 
 obniz Cloud のアカウントを使うコマンドには、サインインか API キーが必要です。
 
 ```shell
-obniz-cli signin
+obniz auth login
 ```
 
-obniz Cloud のページが開くので、承認してください。承認が終わると、メールアドレスが表示されます。あとから確かめるには `obniz-cli user:info` を使います。
+obniz Cloud のページが開くので、承認してください。承認が終わると、メールアドレスが表示されます。あとから確かめるには `obniz auth status` を使います。
 
 ページが自動で開かないときは、画面に表示されたアドレスを開いてください。`--no-browser` を付けると、アドレスの表示だけを行います。ブラウザは同じマシンで動かす必要があります。
 
-サインインの情報は `~/.config/obniz/storage.json`（Windows では `%APPDATA%\obniz\storage.json`）に保存されます。`obniz-cli signout` で消えます。
+サインインの情報は `~/.config/obniz/storage.json`（Windows では `%APPDATA%\obniz\storage.json`）に保存されます。`obniz auth logout` で消えます。
 
 ### API キー
 
@@ -62,35 +89,101 @@ API キーがあれば、サインインは要りません。obniz Cloud の開�
 
 ```shell
 export OBNIZ_TOKEN="発行した API キー"
-obniz-cli os:flash-create -p AUTO
+obniz device list
 ```
 
 複数あるときは、`--token`、`OBNIZ_TOKEN`、サインインの順に優先されます。
 
-## シリアルポート
+## obniz Cloud のデバイス
 
-デバイスをマシンにつなぎます。使えるポートは `os:ports` で確認できます。
+`device list` は、すべてのデバイスを新しい順に表示します。`--online`、`--offline`、`--status`、`--hardware`、`--serial-code` で絞り込めます。
 
 ```shell
-obniz-cli os:ports
+obniz device list
+```
+
+```
+ID         STATE    HARDWARE  OBNIZOS  DESCRIPTION
+1234-5678  online   esp32w    7.1.0    living room
+2345-6789  offline  m5stickc  7.0.0    garage
+```
+
+`device get` は 1 台の詳細を表示します。`device watch` は、今の接続状況を表示し、その後は変わるたびに表示します。Ctrl+C を押すまで続きます。
+
+```shell
+obniz device get 1234-5678
+obniz device watch 1234-5678
+```
+
+スクリプトの中で、オンラインになるまで待つこともできます。
+
+```shell
+obniz device watch 1234-5678 --until online --timeout 60
+```
+
+デバイスを自分のものとして登録するには、デバイスに付いている QR コードの内容を渡します。
+
+```shell
+obniz device register https://obniz.com/sn/...
+```
+
+`device update` は、指定した設定だけを変えます。ほかの設定はそのまま残ります。
+
+```shell
+obniz device update 1234-5678 --description "living room" --metadata floor=2
+```
+
+`device ota` は、ネットワーク経由で obnizOS を更新します。`--version` を付けないと最新版になります。デバイスはオンラインである必要があり、更新のときに再起動します。
+
+```shell
+obniz device ota 1234-5678
+```
+
+### アプリ
+
+```shell
+obniz app install 1234-5678 wa_MTIz --set interval=60
+obniz app config 1234-5678 --set interval=30
+obniz app uninstall 1234-5678
+```
+
+`wa_MTIz` はアプリの ID で、obniz Cloud のアプリのページで確認できます。`app config` は、指定した設定だけを変えます。ほかの設定はそのまま残ります。
+
+### そのほかの操作: API
+
+`api` は、[obniz Cloud の GraphQL API](https://docs.obniz.com/ja/reference/cloud/cloudapi) に好きな問い合わせを送り、返ってきた内容を表示します。サインインや API キーは、ほかのコマンドと同じものを使います。
+
+```shell
+obniz api query '{ user { name plan } }'
+obniz api query @request.graphql --variables '{"id": "1234-5678"}'
+```
+
+`api query` は、何かを変える問い合わせを受け付けません。変更には `api mutate` を使います。確認はせず、すぐに実行します。
+
+## シリアルポート
+
+デバイスをマシンにつなぎます。使えるポートは `os ports` で確認できます。
+
+```shell
+obniz os ports
 ```
 
 ポートは `-p` で指定します。`AUTO` にすると、デバイスらしいポートを自動で選びます。`-p` を付けないと、一覧から選ぶ画面になります。
 
 ```shell
-obniz-cli os:flash -p /dev/tty.usbserial-0001
-obniz-cli os:flash -p AUTO
-obniz-cli os:flash
+obniz os flash -p /dev/tty.usbserial-0001
+obniz os flash -p AUTO
+obniz os flash
 ```
 
 うまくいかないときは `--debug` を付けると、デバイスから届いた内容など、詳しい情報が表示されます。デバイスキーや Wi-Fi のパスワードが含まれることがあるので、そのまま公開しないでください。
 
-## os:flash-create
+## os flash-create
 
 obniz Cloud にデバイスを作成し、つないだハードウェアに obnizOS と、作成したデバイスのデバイスキーを書き込みます。デバイスは、サインイン中のアカウントか、API キーのアカウントのものになります。
 
 ```shell
-obniz-cli os:flash-create -p AUTO --hardware m5stickc --description "obniz for my home"
+obniz os flash-create -p AUTO --hardware m5stickc --description "obniz for my home"
 ```
 
 ```
@@ -103,10 +196,11 @@ Flashing obnizOS :  app writing...
 Flashing obnizOS :  partition writing...
 Flashing obnizOS :  Flashed
 ✔ Configure: Success
+1234-5678 is on /dev/tty.usbserial-0001 with obnizOS 7.1.0 for m5stickc.
 ```
 
-- `--hardware` はハードウェアの種類です。省略すると `esp32w` になります。一覧は `obniz-cli os:list` で確認できます。
-- `--version` は obnizOS のバージョンです。省略すると最新版になります。一覧は `obniz-cli os:list --hardware m5stickc` のように確認できます。
+- `--hardware` はハードウェアの種類です。省略すると `esp32w` になります。一覧は `obniz os list` で確認できます。
+- `--version` は obnizOS のバージョンです。省略すると最新版になります。一覧は `obniz os list --hardware m5stickc` のように確認できます。
 - `--config` を付けると、ネットワークの設定も行います。[ネットワーク設定](#ネットワーク設定)を参照してください。
 
 デバイスは、ハードウェアとの接続を確かめたあと、書き込みを始める前に作成されます。obniz Cloud で作成できなかったときは、何も書き込まずに終わります。
@@ -117,16 +211,16 @@ Flashing obnizOS :  Flashed
 
 obniz Cloud で施設とオペレーションを作成しておくと、そこからネットワーク設定を読み込み、結果を報告できます。API キーを使えば、作業する人にアカウントを渡さずに済みます。
 
-`--operation` にオペレーション名、`--indication` に指示 ID を指定します。
+`--operation` にオペレーション名、`--indication` に指示 ID を指定します。どちらも `obniz operation list` と `obniz operation show <オペレーション名>` で確認できます。
 
 ```shell
-obniz-cli os:flash-create --operation obnizBuilding --indication ob-0
+obniz os flash-create --operation obnizBuilding --indication ob-0
 ```
 
 続けて何台も作業するときは `next` を指定します。まだ終わっていない指示が、順に選ばれます。
 
 ```shell
-obniz-cli os:flash-create --operation obnizBuilding --indication next
+obniz os flash-create --operation obnizBuilding --indication next
 ```
 
 ### シリアルコード（パートナー専用）
@@ -134,32 +228,32 @@ obniz-cli os:flash-create --operation obnizBuilding --indication next
 obniz のパートナーは、作成するデバイスをシリアルコードと紐付けられます。
 
 ```shell
-obniz-cli os:flash-create -p AUTO --hardware m5stickc --bindtoken
+obniz os flash-create -p AUTO --hardware m5stickc --bindtoken
 ```
 
 QR コードの内容を待つ画面になるので、バーコードリーダーなどで読み取ってください。`--serial_token` で直接渡すこともできます。
 
-## os:flash
+## os flash
 
 obnizOS だけを書き込みます。
 
 ```shell
-obniz-cli os:flash -p AUTO
+obniz os flash -p AUTO
 ```
 
 obnizID を指定すると、デバイスの設定も行います。デバイスキーは obniz Cloud から取得します。
 
 ```shell
-obniz-cli os:flash -p AUTO --id 0000-0000 --config ./wifi-config.json
+obniz os flash -p AUTO --id 0000-0000 --config ./wifi-config.json
 ```
 
 デバイスキーを直接指定することもできます。引用符で囲んでください。
 
 ```shell
-obniz-cli os:flash -p AUTO --devicekey "デバイスキー" --config ./wifi-config.json
+obniz os flash -p AUTO --devicekey "デバイスキー" --config ./wifi-config.json
 ```
 
-すでに obnizOS が入っているデバイスには、`os:config` で同じ設定ができます。
+すでに obnizOS が入っているデバイスには、`os config` で同じ設定ができます。
 
 ## ネットワーク設定
 
@@ -167,12 +261,12 @@ obniz-cli os:flash -p AUTO --devicekey "デバイスキー" --config ./wifi-conf
 
 obnizOS 3.4.5 以前は[別の形式](./docs/config-345andolder.md)です。
 
-## os:config-via-wifi
+## os config-via-wifi
 
 ケーブルではなく、[このマシンの Wi-Fi](https://docs.obniz.com/ja/reference/obnizos-for-esp32/settings/setting-via-browser) を使って、同じネットワーク設定をたくさんのデバイスに送ります。
 
 ```shell
-obniz-cli os:config-via-wifi --config ./wifi-config.json
+obniz os config-via-wifi --config ./wifi-config.json
 ```
 
 1. コマンドを実行します。Ctrl+C を押すまで続きます。
@@ -187,7 +281,13 @@ obniz-cli os:config-via-wifi --config ./wifi-config.json
 
 ## スクリプトから使う
 
-obniz-cli が質問するのは、端末で実行したときだけです。それ以外では、足りないオプションを表示して終わります。
+結果は標準出力に、途中経過やエラーメッセージなど、それ以外はすべて標準エラー出力に出ます。`--json` を付けると、結果が JSON になります。
+
+```shell
+obniz device list --offline --json | jq -r '.[].id'
+```
+
+obniz-cli が質問するのは、端末で実行したときだけです。それ以外では、足りないオプションを表示して終わります。`os erase`、`device ota`、`app uninstall` は、始める前に確認します。`--yes` を付けると確認しません。
 
 | 終了コード | 意味                             |
 | ---------- | -------------------------------- |
@@ -196,9 +296,43 @@ obniz-cli が質問するのは、端末で実行したときだけです。そ�
 | 2          | オプションの誤り、または値の不足 |
 | 3          | サインインしていない、権限がない |
 | 4          | 見つからない                     |
+| 5          | デバイスがオフライン             |
+| 6          | 時間切れ                         |
 | 130        | Ctrl+C で中止した                |
 
-エラーメッセージは標準エラー出力に出ます。
+### コーディングエージェントから使う
+
+読み取るコマンドと変更するコマンドが分かれているので、エージェントに読み取りだけを許可できます。Claude Code では、次の許可ルールでそうなります。
+
+```json
+{
+  "permissions": {
+    "allow": [
+      "Bash(obniz device list *)",
+      "Bash(obniz device get *)",
+      "Bash(obniz device watch *)",
+      "Bash(obniz operation list *)",
+      "Bash(obniz operation show *)"
+    ]
+  }
+}
+```
+
+`api query` も読み取りだけですが、デバイスキーなどの秘密の値も表示できます。
+
+## 以前の書き方
+
+次の書き方と、`obniz-cli` というコマンド名は、今も使えます。
+
+| 以前                                            | 今                                  |
+| ----------------------------------------------- | ----------------------------------- |
+| `signin`、`signout`                             | `auth login`、`auth logout`         |
+| `user:info`                                     | `auth status`                       |
+| `os:log`                                        | `os monitor`                        |
+| `operation:info --operation <オペレーション名>` | `operation show <オペレーション名>` |
+| `os:flash`、`operation:list` など、ほかすべて   | `os flash` など                     |
+
+`os:erase` は、これまでどおり確認せずに消します。
 
 ## 開発
 

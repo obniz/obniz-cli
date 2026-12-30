@@ -3,15 +3,52 @@
 
 import { createHash } from "node:crypto";
 import http from "node:http";
+import { parse, valueFromASTUntyped } from "graphql";
 
 export const TOKEN = "token_test";
 export const HARDWARE = "esp32w";
 export const VERSION = "7.1.0";
 
-const page = (nodes) => ({
+export const page = (nodes, first = 50, skip = 0) => ({
   totalCount: nodes.length,
-  pageInfo: { hasNextPage: false, hasPreviousPage: false },
-  edges: nodes.map((node) => ({ node })),
+  pageInfo: {
+    hasNextPage: nodes.length > skip + first,
+    hasPreviousPage: skip > 0,
+  },
+  edges: nodes.slice(skip, skip + first).map((node) => ({ node })),
+});
+
+/** A device as the API gives it: some fields hold JSON, and the live times are milliseconds. */
+export const device = (id, values = {}) => ({
+  id,
+  access_token: "secret-access-token",
+  devicekey: `${id.replace("-", "")}&existingkey`,
+  description: "existing",
+  hardware: HARDWARE,
+  os: HARDWARE,
+  osVersion: "7.0.0",
+  region: "jp",
+  status: "active",
+  serialCode: null,
+  metadata: JSON.stringify({ description: "existing" }),
+  configs: "null",
+  webhookUrl: null,
+  pingInterval: null,
+  imsi: null,
+  createdAt: "2026-01-01T00:00:00.000Z",
+  registeredAt: null,
+  deviceLiveInfo: null,
+  ...values,
+});
+
+/** The connection of a device. */
+export const live = (isOnline, values = {}) => ({
+  isOnline,
+  onlineAt: Date.parse("2026-01-02T03:04:05Z"),
+  offlineAt: Date.parse("2026-01-01T23:59:59Z"),
+  otaProgress: null,
+  connectedNetwork: null,
+  ...values,
 });
 
 const operation = (id, name) => ({
@@ -23,7 +60,7 @@ const operation = (id, name) => ({
     needPicEvidence: false,
     needLocationNote: false,
     dueDate: null,
-    operationKey: null,
+    operationKey: "secret-operation-key",
     createdAt: "2026-01-01T00:00:00.000Z",
   },
   facilityName: "building",
@@ -43,11 +80,19 @@ const setting = (indicationId, status) => ({
       wifi: [{ ssid: indicationId }],
     }),
     appId: null,
-    appConfigs: null,
+    appConfigs: "{}",
     description: "",
     status,
   },
-  operationResult: null,
+  // Without a result, all of its fields are empty.
+  operationResult: {
+    obnizId: status === 2 ? 123456 : null,
+    successfullyWrittenAt: null,
+    becomeOnlineAt: null,
+    picUrl: null,
+    locationNote: null,
+    typeError: null,
+  },
 });
 
 /** Firmware content that depends on the name, so that mixed-up files are noticed. */
@@ -58,8 +103,27 @@ export const firmware = (name) =>
     ),
   );
 
-/** Starts the server. `answers` replaces the default answer of a GraphQL field. */
-export async function startFakeCloud(answers = {}) {
+/** The settings that the only app has. */
+const APP_SETTINGS = ["interval", "place"];
+
+/** Drops what the app does not know, and says nothing about it. */
+const toConfigs = (config) =>
+  JSON.stringify(
+    Object.fromEntries(
+      config
+        .filter(({ key }) => APP_SETTINGS.includes(key))
+        .map(({ key, value }) => [key, value.trim()]),
+    ),
+  );
+
+/**
+ * Starts the server for an account with these devices. `answers` replaces the default answer of a
+ * GraphQL field, which gets the arguments of the field.
+ */
+export async function startFakeCloud(
+  answers = {},
+  devices = [device("1234-5678"), device("1111-2222")],
+) {
   /** @type {{at: number, field: string, variables: any, token: string | null, path: string}[]} */
   const requests = [];
 
@@ -70,7 +134,7 @@ export async function startFakeCloud(answers = {}) {
       device_control: "full",
       event: "full",
       facility: "full",
-      type: "apikey",
+      type: "api_key",
       user: "read",
     }),
     hardwares: () => [{ hardware: HARDWARE }, { hardware: "m5stickc" }],
@@ -82,18 +146,44 @@ export async function startFakeCloud(answers = {}) {
         partition_url: `${url}/firmware/partition`,
         isPublic: true,
       })),
-    devices: ({ deviceId }) =>
-      page([
-        {
-          id: deviceId,
-          createdAt: "2026-01-01T00:00:00.000Z",
-          description: "existing",
-          devicekey: `${String(deviceId).replace("-", "")}&existingkey`,
-          hardware: HARDWARE,
-          status: "active",
-        },
-      ]),
-    createDevice: ({ createDeviceDevice: input }) => ({
+    // Like the real one, it uses only the first condition, and an ID that it cannot read is none.
+    devices: ({ first = 5, skip, id, hw, status, serialCode }) => {
+      const matches = /^\d{4}-\d{4}$/.test(id)
+        ? (device) => device.id === id
+        : hw
+          ? (device) => device.hardware === hw
+          : status
+            ? (device) => device.status === status
+            : (device) =>
+                !serialCode || device.serialCode?.serialCode === serialCode;
+      return page(devices.filter(matches), first, skip);
+    },
+    registrateDevice: ({ device: { registrateUrl } }) => {
+      const before = device("3333-4444");
+      devices.unshift({
+        ...before,
+        registeredAt: "2026-01-02T03:04:05.000Z",
+        serialCode: { serialCode: registrateUrl.split("/").at(-2) },
+      });
+      return before;
+    },
+    updateDevice: ({ device: { id, ...changes } }) => {
+      if (changes.metadata) {
+        changes.description = JSON.parse(changes.metadata).description ?? "";
+      }
+      return Object.assign(find(id), changes);
+    },
+    otaDevice: ({ device: { id } }) => find(id),
+    installApp: ({ install: { obniz, app } }) =>
+      Object.assign(find(obniz.id), { configs: toConfigs(app.config) }),
+    updateDeviceSettingsForInstalledApp: ({ edit: { obniz, app } }) =>
+      Object.assign(find(obniz.id), { configs: toConfigs(app.config) }),
+    uninstallApp: ({ uninstall: { obniz } }) => {
+      const before = { ...find(obniz.id) };
+      find(obniz.id).configs = "null";
+      return before;
+    },
+    createDevice: ({ device: input }) => ({
       id: "1234-5678",
       createdAt: "2026-01-01T00:00:00.000Z",
       devicekey: "12345678&createdkey",
@@ -115,16 +205,9 @@ export async function startFakeCloud(answers = {}) {
     createOperationResult: () => ({ id: "result_1" }),
   };
 
-  const graphql = (query) => {
-    const fields = Object.keys(defaults).filter((name) =>
-      new RegExp(`^\\s*${name}\\s*[({]`, "m").test(
-        query.replace(/^[^{]*\{/, "\n"),
-      ),
-    );
-    return fields.sort((a, b) => query.indexOf(a) - query.indexOf(b))[0];
-  };
+  const find = (id) => devices.find((device) => device.id === id);
 
-  const server = http.createServer(async (req, res) => {
+  const handle = async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const body = Buffer.concat(chunks).toString();
@@ -136,28 +219,28 @@ export async function startFakeCloud(answers = {}) {
     };
 
     if (pathname === "/graphql") {
-      const { query, variables } = JSON.parse(body);
-      const field = graphql(query);
-      requests.push({
-        at: Date.now(),
-        path: pathname,
-        field,
-        variables,
-        token,
-      });
-      const answer = (answers[field] ?? defaults[field])(
-        variables ?? {},
-        token,
-      );
-      if (answer instanceof ApiError) {
-        return json(answer.status, {
-          errors: [
-            { message: answer.message, extensions: { code: answer.code } },
-          ],
-          ...(answer.status === 200 ? { data: { [field]: null } } : {}),
+      const { query, variables = {} } = JSON.parse(body);
+      const { fields, select } = read(query, variables);
+      const data = {};
+      for (const { field, args, selections } of fields) {
+        requests.push({
+          at: Date.now(),
+          path: pathname,
+          field,
+          variables,
+          token,
         });
+        const answer = (answers[field] ?? defaults[field])(args, token);
+        if (answer instanceof ApiError) {
+          const { status, message, code } = answer;
+          return json(status, {
+            errors: [{ message, extensions: { code } }],
+            ...(status === 200 ? { data: { [field]: null } } : {}),
+          });
+        }
+        data[field] = select(answer, selections);
       }
-      return json(200, { data: { [field]: answer } });
+      return json(200, { data });
     }
 
     requests.push({
@@ -177,7 +260,10 @@ export async function startFakeCloud(answers = {}) {
         : json(400, { message: "Invalid code" });
     }
     json(404, { message: "not found" });
-  });
+  };
+  const server = http.createServer((req, res) =>
+    handle(req, res).catch((error) => res.writeHead(500).end(error.stack)),
+  );
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const url = `http://127.0.0.1:${server.address().port}`;
 
@@ -190,6 +276,44 @@ export async function startFakeCloud(answers = {}) {
       server.closeAllConnections();
       return new Promise((resolve) => server.close(resolve));
     },
+  };
+}
+
+/** What a GraphQL text asks for. */
+function read(query, variables) {
+  const { definitions } = parse(query);
+  const fragments = Object.fromEntries(
+    definitions
+      .filter(({ kind }) => kind === "FragmentDefinition")
+      .map(({ name, selectionSet }) => [name.value, selectionSet]),
+  );
+  const { selectionSet } = definitions.find(
+    ({ kind }) => kind === "OperationDefinition",
+  );
+  /** The value with only the fields that are asked for. */
+  const select = (value, selections) => {
+    if (!selections || value == null) return value ?? null;
+    if (Array.isArray(value)) return value.map((v) => select(v, selections));
+    return Object.fromEntries(
+      selections.selections.flatMap(({ name, selectionSet }) =>
+        name.value in fragments
+          ? Object.entries(select(value, fragments[name.value]))
+          : [[name.value, select(value[name.value], selectionSet)]],
+      ),
+    );
+  };
+  return {
+    select,
+    fields: selectionSet.selections.map((selection) => ({
+      field: selection.name.value,
+      selections: selection.selectionSet,
+      args: Object.fromEntries(
+        (selection.arguments ?? []).map(({ name, value }) => [
+          name.value,
+          valueFromASTUntyped(value, variables),
+        ]),
+      ),
+    })),
   };
 }
 

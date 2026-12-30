@@ -5,25 +5,31 @@ import { defineCommand } from "../define.js";
 import { hardwareOption, tokenOption } from "../options.js";
 
 export const ListCommand = defineCommand({
-  name: "os:list",
+  name: "os list",
+  formerName: "os:list",
   summary: "List the kinds of hardware and the versions of obnizOS",
   group: "obnizOS:",
   options: { ...hardwareOption, ...tokenOption },
   async run({ hardware, token }) {
-    if (!hardware) {
+    const hardwares = hardware ? undefined : await OS.hardwares(null, token);
+    hardware ??= DefaultParams.HARDWARE;
+    const versions = await OS.list(hardware, null, token);
+    return {
+      hardwares: hardwares?.map((h) => h.hardware),
+      hardware,
+      versions: versions.map((v) => v.version),
+    };
+  },
+  show({ hardwares, hardware, versions }) {
+    if (hardwares) {
       console.log(`
 Available Hardwares on obnizCloud
 `);
-      for (const h of await OS.hardwares(null, token)) {
-        console.log(`  ${h.hardware}`);
-      }
-      hardware = DefaultParams.HARDWARE;
+      for (const name of hardwares) console.log(`  ${name}`);
     }
     console.log(`
 Versions for hardware=${chalk.green(hardware)}
 `);
-    for (const v of await OS.list(hardware, null, token)) {
-      console.log(`  ${v.version}`);
-    }
+    for (const version of versions) console.log(`  ${version}`);
   },
 });

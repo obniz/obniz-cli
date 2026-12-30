@@ -1,4 +1,14 @@
+import { ApiMutateCommand, ApiQueryCommand } from "./api/request.js";
+import { AppConfigCommand } from "./app/config.js";
+import { AppInstallCommand } from "./app/install.js";
+import { AppUninstallCommand } from "./app/uninstall.js";
 import type { Command } from "./define.js";
+import { DeviceGetCommand } from "./device/get.js";
+import { DeviceListCommand } from "./device/list.js";
+import { DeviceOtaCommand } from "./device/ota.js";
+import { DeviceRegisterCommand } from "./device/register.js";
+import { DeviceUpdateCommand } from "./device/update.js";
+import { DeviceWatchCommand } from "./device/watch.js";
 import { OperationInfoCommand } from "./operation/info.js";
 import { OperationListCommand } from "./operation/list.js";
 import { ConfigCommand } from "./os/config.js";
@@ -18,6 +28,17 @@ export const commands: Command[] = [
   SignInCommand,
   SignOutCommand,
   WhoAmICommand,
+  DeviceListCommand,
+  DeviceGetCommand,
+  DeviceWatchCommand,
+  DeviceRegisterCommand,
+  DeviceUpdateCommand,
+  DeviceOtaCommand,
+  AppInstallCommand,
+  AppConfigCommand,
+  AppUninstallCommand,
+  OperationListCommand,
+  OperationInfoCommand,
   FlashCreateCommand,
   FlashCommand,
   ConfigCommand,
@@ -26,6 +47,6 @@ export const commands: Command[] = [
   ListCommand,
   SerialLogCommand,
   SerialPortsCommand,
-  OperationListCommand,
-  OperationInfoCommand,
+  ApiQueryCommand,
+  ApiMutateCommand,
 ];

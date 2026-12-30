@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { networkInterfaces, platform } from "node:os";
-import chalk from "chalk";
+import { chalkStderr as chalk } from "chalk";
 import wifi from "node-wifi";
 import { type Spinner, startSpinner } from "../../spinner.js";
 

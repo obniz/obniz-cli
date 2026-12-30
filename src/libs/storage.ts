@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { getAppDataDir } from "./app_data_dir.js";
 
-/** Small values that are kept between runs: the sign-in and the device of a failed os:flash-create. */
+/** Small values that are kept between runs: the sign-in and the device of a failed "os flash-create". */
 export class Storage {
   read(): Record<string, string | undefined> {
     try {

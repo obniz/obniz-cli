@@ -1,5 +1,5 @@
 import fs from "node:fs/promises";
-import chalk from "chalk";
+import { chalkStderr as chalk } from "chalk";
 import type { ObnizOsSelect, SerialPortSelect } from "../../types.js";
 import { DebugLogger } from "../logger/debugLogger.js";
 import { getLogger } from "../logger/index.js";

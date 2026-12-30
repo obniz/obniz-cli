@@ -7,7 +7,8 @@ export const LogoutCommand = async () => {
 };
 
 export const SignOutCommand = defineCommand({
-  name: "signout",
+  name: "auth logout",
+  formerName: "signout",
   summary: "Sign out",
   group: "Account:",
   options: {},
