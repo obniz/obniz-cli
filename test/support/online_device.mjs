@@ -4,6 +4,7 @@
 import http from "node:http";
 import Obniz from "obniz";
 import { WebSocketServer } from "ws";
+import { createDeviceLua } from "./device_lua.mjs";
 
 /** Splits the binary data of obniz.js into commands: { name: "IO Output", payload: [0, 1] } */
 function* read(data) {
@@ -73,16 +74,23 @@ function bluetooth([, low, high, , enable]) {
  * or the server that has the device, refuses every connection.
  * @param {Record<string, (payload: number[], connection: Connection) => unknown>} [options.answers]
  * What the device sends after a command, instead of the default.
+ * @param {Record<string, string | number[]>} [options.files] What is in its storage. Names in
+ * capital letters.
+ * @param {number} [options.space] The size of the storage. 0 is a device without one.
  */
 export async function startOnlineDevice({
   hardware = "obnizb1",
   firmware = "7.1.0",
   refuse = {},
   answers = {},
+  files = {},
+  space = 0x8d000,
 } = {}) {
   /** @type {Connection[]} */
   const connections = [];
   const servers = [];
+  const lua = await createDeviceLua({ firmware, files, space });
+  const all = { ...defaults, ...lua.answers, ...answers };
   const listen = async (status, onConnection) => {
     const sockets = new WebSocketServer({ noServer: true });
     const server = http.createServer();
@@ -127,7 +135,7 @@ export async function startOnlineDevice({
         if (name !== "System PingPong") {
           connection.received.push([name, ...payload]);
         }
-        const answer = (answers[name] ?? defaults[name])?.(payload, connection);
+        const answer = all[name]?.(payload, connection);
         if (answer) [answer].flat().forEach(send);
       }
     });
@@ -141,6 +149,8 @@ export async function startOnlineDevice({
   return {
     /** Every connection that was let in, with what the device has received. */
     connections,
+    /** The files in its storage. */
+    storage: lua.storage,
     env: { OBNIZ_SERVER: url },
     close: () => {
       for (const { server, sockets } of servers) {

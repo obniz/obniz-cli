@@ -4,7 +4,10 @@ import { CliError, ExitCode } from "../../errors.js";
 import { control } from "../../libs/obnizio/control.js";
 import { PrepareToken } from "../common/prepare_token.js";
 
-const TIMEOUT = 30;
+export const TIMEOUT = 30;
+
+/** What setTimeout() can wait for. */
+export const MAX_SECONDS = Math.floor((2 ** 31 - 1) / 1000);
 
 export const GROUP = "Device control:";
 
@@ -16,7 +19,7 @@ export const pin = () =>
 /** Does one thing with a device, and leaves its outputs as they are then. */
 export async function useDevice<Result>(
   { id, token, seconds = 0 }: { id: string; token?: string; seconds?: number },
-  work: (obniz: Obniz) => Promise<Result>,
+  work: (obniz: Obniz, fail: (error: Error) => void) => Promise<Result>,
 ): Promise<Result> {
   return await control(
     {
@@ -30,7 +33,7 @@ export async function useDevice<Result>(
       // there is no use in waiting for an answer.
       obniz.onerror = (_, error) =>
         fail(new CliError(error.message.replace(/^Error: /, "")));
-      return await work(obniz);
+      return await work(obniz, fail);
     },
   );
 }
