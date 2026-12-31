@@ -1,18 +1,18 @@
 ---
 name: obniz
-description: Control real obniz devices and work with obniz Cloud through the command line tool "obniz". Runs JavaScript with a device (pins, voltage, PWM, I2C, SPI, UART, display, Bluetooth LE) and shows the result, runs Lua on a device or saves it there so that it works by itself, copies files to and from a device, lists devices and whether they are online, changes their settings, updates obnizOS, installs apps, writes obnizOS to an ESP32 over USB. Use it when the user mentions obniz, obnizOS, obniz.js or an obnizID such as 1234-5678, or wants to read a sensor or drive a part that is wired to such a device.
+description: Use the obniz CLI to check devices in obniz Cloud, read sensors, control pins and Bluetooth LE, run JavaScript with obniz.js or Lua on a device, manage files and apps, or flash and update obnizOS. Use for devices identified by obnizID (e.g. 1234-5678) or hardware running obnizOS, including ESP32 boards.
 ---
 
 # obniz
 
 An obniz device is a microcontroller board that is connected to obniz Cloud. With the command `obniz` you control it from this computer, wherever the device is.
 
-`obniz --help` lists all commands, and `obniz <command> --help` the options of one. Results go to stdout, as JSON with `--json`. Everything else goes to stderr.
+`obniz --help` lists all commands, and `obniz <command> --help` the options of one. Use `--json` when available. Parse stdout separately from diagnostics on stderr and check the exit code.
 
 ## Before you start
 
-- `obniz --version` shows whether it is installed. If not, ask the user whether you may install it: `npm install -g obniz-cli`. Do not use `npx obniz`, which is a different package.
-- `obniz auth status` shows who is signed in, and the permissions. If nobody is, ask the user to run `obniz auth login`, or to set the environment variable `OBNIZ_TOKEN` to an API key. Never ask for the key itself, and never print it.
+- Check `obniz --version`. When testing a build in the obniz-cli repository, use `node dist/cli.js` in place of `obniz`. If you need to install the CLI, ask before running `npm install -g obniz-cli`. Do not use `npx obniz`, which is a different package.
+- For cloud access, `obniz auth status --json` shows who is signed in and their permissions. If nobody is, ask the user to run `obniz auth login`, or to set the environment variable `OBNIZ_TOKEN` to an API key. Never ask for the key itself, and never print it.
 - To control a device that has an access token, the permission `device_control` must be `full`. If the sign-in does not have it, the user needs an API key that does.
 
 ## Real things move
@@ -20,13 +20,13 @@ An obniz device is a microcontroller board that is connected to obniz Cloud. Wit
 What you do here happens in the real world, and maybe out of sight of the user.
 
 - Before you change a pin for the first time, know what is wired to it. If the user has not said it, ask. Never try pins out to see what happens.
-- Only use the devices that the user has named. `obniz device list` also shows the others of the account, which may be at work somewhere.
+- For an inventory or connection question, use `obniz device list` or `obniz device get`. Only control devices the user has identified. If the user asks for code alone, leave it unexecuted.
 - The pins of an obniz Board (hardware `obnizb1`, `obnizb2`) put out 5 V. For a part that takes 3.3 V, call `obniz.io0.drive("3v")` before the output, and give `pull: "3v"` for I2C. The pins of an ESP32 have 3.3 V and take no more than that.
-- Start motors, heaters, locks and the like with small values and for a short time. Use `obniz run` for them: it turns all outputs off at the end, even if the code fails.
+- For motors, heaters and locks, establish a safe stopping state before starting. Use a short, bounded `obniz run` and explicitly stop the part in the code. A disconnect reset can be delayed while another client is connected.
 
 ## Run code on a device
 
-This is the best way for everything that needs more than one step. Write a file, run it, read what it prints, correct it, and run it again.
+Use `obniz run` for a sequence of steps. Review what the file does on the host and the device before running it. If it fails, check which steps took effect before retrying.
 
 ```js
 // blink.mjs: an LED between io0 (+) and io1 (-)
@@ -49,7 +49,7 @@ obniz run 1234-5678 blink.mjs
 - The file exports one function. It gets the connected device as `obniz`, an object of [obniz.js](https://docs.obniz.com/reference/common/). Do not write `new Obniz()` or `connectWait()`.
 - The code runs on this computer, and every command goes to the device through the network. It can import npm packages that are installed next to the file.
 - What the function returns is printed, and `console.log()` works. With `--json`, stdout has only the returned value, as JSON.
-- When the function has finished, the device is reset. That turns all outputs off, also those that were on before, so give a motor the time to finish. `obniz.resetOnDisconnect(false)` in the code prevents the reset.
+- By default, `run` requests a reset when the last client disconnects. This affects all outputs, including those that were on before. `obniz.resetOnDisconnect(false)` in the code prevents the reset.
 - It stops after 60 seconds, or what you give with `--timeout <seconds>`. Write loops that end by themselves.
 - An error in the code is shown with its line. The exit code is 1.
 
@@ -107,7 +107,7 @@ on_offline_loop = follow
 obniz lua run 1234-5678 main.lua --duration 10
 ```
 
-- It shows what the Lua prints. After `--duration <seconds>`, or at an error, the device is reset and the Lua that is saved there starts again. Always give a duration: without it, the command ends only with Ctrl+C.
+- This pauses the saved Lua and shows what the test prints. Give a `--duration` so it ends without Ctrl+C. Normally the device resets and restarts the saved Lua at the end. If the connection drops, the test may still be running.
 - The output arrives when the file, or the function that obnizOS calls, returns. A loop of your own that does not end makes the device unreachable for about 3 minutes, until it restarts by itself.
 
 When it does what the user wants, save it:
@@ -135,7 +135,7 @@ obniz storage pull 1234-5678 folder
 obniz storage push 1234-5678 folder
 ```
 
-`push` deletes the files on the device that are not in the folder, except the saved Lua (`PLUA`) and its values (`KVS`). So pull first, change the folder, and push it then. The device has no folders, and names such as `DATA_01.CSV`: 8 characters, a dot and 3 characters at most. `storage format` erases everything.
+`pull` overwrites local files of the same name. Use a fresh folder. Before pushing, check which files will change or disappear. `push` deletes files missing from the folder except the saved Lua (`PLUA`) and its values (`KVS`). A changed `PLUA` starts immediately. The device uses a single directory with 8.3 names such as `DATA_01.CSV`. `storage format` erases all files, including `PLUA` and `KVS`.
 
 ## Single commands
 
@@ -176,15 +176,20 @@ They do not reset the device:
 
 ```shell
 obniz device list --online --json
+obniz device list --offline --status active --json
 obniz device get 1234-5678 --json
 ```
 
-`description` is what the user calls the device or where it is, and `hardware` tells which pins there are.
+`device list` returns an array. For one ID, `device get` returns one object. Report the requested fields, such as `id`, `description`, `hardware` and `osVersion`. Use `deviceLiveInfo.isOnline` for connectivity and `onlineAt` or `offlineAt` inside it for the time. A missing timestamp is unknown. `--offline` alone also includes inactive devices. Keep app settings, network details and webhook URLs out of routine status reports.
 
-Most commands for a device also take several, as in `obniz device reboot 1234-5678,8765-4321`, or `-` to read them from stdin. They go on with the others when one fails. With `--json`, you get a list with the `id` and the `result` of each, or its `error` and `exitCode`. Name each device to the user before you change several at once.
+Most commands for a device also take several, as in `obniz device reboot 1234-5678,8765-4321`, or `-` to read them from stdin. Name each device to the user before you change several at once. With `--json`, check the array for each `id` and its `result` or `error` and `exitCode` even on a nonzero exit. Other devices may have succeeded. Do not repeat a successful change.
 
 `device reboot` restarts a device, which interrupts what it is doing. It helps when the Lua or a part on it is stuck.
 
-`lua write`, `storage push`, `storage format`, `device update`, `device ota`, `app install`, `app config`, `app uninstall`, `api mutate` and everything that starts with `obniz os` except `os list` and `os ports` change something for good. Run them only when the user has asked for it. `--yes` skips the question of the command, so ask the user before you add it.
+`lua write`, `storage push`, `storage format`, `device register`, `device update`, `device ota`, app changes, `api mutate` and flashing, configuring or erasing hardware make lasting changes. Run them only when requested. Without a terminal, a confirmation prompt fails with exit code 2. Use `--yes` only with the user's approval for that operation and those targets.
+
+For `device ota`, `started: true` means the update has begun. Follow progress with `obniz device watch 1234-5678 --timeout 120 --json` (one JSON object per change). Check the resulting `osVersion` before reporting success.
+
+For USB operations, use `obniz os ports` to identify the target and specify `--port` in noninteractive shells. If more than one device could match, ask which one to use before flashing or erasing.
 
 `obniz api query` sends any reading GraphQL request. Do not ask for fields such as `devicekey` or `access_token`: they are secrets.

@@ -1,0 +1,11 @@
+{
+  "name": "obniz",
+  "interface": { "displayName": "obniz" },
+  "plugins": [
+    {
+      "name": "obniz-cli",
+      "source": { "source": "local", "path": "./skills" },
+      "category": "Developer Tools"
+    }
+  ]
+}

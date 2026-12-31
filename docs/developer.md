@@ -21,6 +21,15 @@ npm ci
 | `npm run codegen`                  | obniz Cloud の API の型を作り直す                     |
 | `claude --plugin-dir .`            | 手元の Skill を Claude Code で試す                    |
 
+Codex CLI で手元の Skill を試すには、このリポジトリのルートで次を実行します。
+
+```shell
+codex plugin marketplace add .
+codex plugin add obniz-cli@obniz
+```
+
+新しいセッションで `/skills` を開き、`obniz-cli:obniz` を確認します。たとえば「`$obniz-cli:obniz` ビルド済みの CLI のヘルプで、オンラインのデバイスを JSON で一覧にするコマンドを調べて。クラウドには接続しないで」と頼めば、実機やサインインなしで試せます。
+
 ## 構成
 
 | 場所                 |                                                                   |
@@ -30,7 +39,9 @@ npm ci
 | `src/command`        | コマンド。`defineCommand()` で定義し、`command/index.ts` に並べる |
 | `src/libs/obnizio`   | obniz Cloud の API とサインイン                                   |
 | `src/libs/os`        | obnizOS の書き込みと設定                                          |
-| `skills/obniz`       | Claude Code 用の Skill。`.claude-plugin` がプラグインとして配る   |
+| `skills/obniz`       | 共通の Skill。Codex の表示設定は `agents/openai.yaml`             |
+| `.agents/plugins`    | Codex 用に `skills/.codex-plugin` の設定で `skills` だけを配る    |
+| `.claude-plugin`     | Claude Code のプラグインと配布元の設定                            |
 | `src/libs/generated` | `graphql` にある問い合わせから作られるファイル。直接は変えない    |
 | `src/index.ts`       | このパッケージを `import` するプログラムに公開するもの            |
 

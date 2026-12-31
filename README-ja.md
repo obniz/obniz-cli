@@ -61,7 +61,7 @@ eval "$(obniz completion zsh)"
 
 ## AI エージェントから使う
 
-Claude Code のようにコマンドを実行できるエージェントは、デバイスも操作できます。コードを書き、実物のデバイスで動かし、結果を読んで直します。たとえば、次のように頼みます。
+OpenAI Codex や Claude Code のようにコマンドを実行できるエージェントは、デバイスも操作できます。コードを書き、実物のデバイスで動かし、結果を読んで直します。たとえば、次のように頼みます。
 
 > obniz のデバイス 1234-5678 の io0 に SHT31 の SDA、io1 に SCL をつないである。今の温度を教えて。
 
@@ -69,14 +69,29 @@ Claude Code のようにコマンドを実行できるエージェントは、�
 
 > オフラインのデバイスはどれ？ いつからオフライン？
 
-Claude Code には Skill を用意しています。コマンドの使い方と、実物を動かすときの注意をエージェントに伝えます。
+Codex と Claude Code には共通の [Skill](./skills/obniz/SKILL.md) を用意しています。コマンドの使い方と、実物を動かすときの注意をエージェントに伝えます。先にエージェントがコマンドを実行する環境で[インストールとサインイン](#始め方)を済ませてください。
+
+**OpenAI Codex**
+
+Codex CLI でプラグインを追加します。
+
+```shell
+codex plugin marketplace add obniz/obniz-cli
+codex plugin add obniz-cli@obniz
+```
+
+新しいセッションで `/skills` を開き、`obniz-cli:obniz` を選べます。まずはデバイスの状態を変えずに、接続状況を確認してみましょう。
+
+> $obniz-cli:obniz オンラインのデバイスの ID、ハードウェア、obnizOS のバージョンを一覧にして。
+
+プロジェクト内だけで使う場合は、プラグインの代わりに [`skills/obniz`](./skills/obniz) をプロジェクトの `.agents/skills/obniz` にコピーします。この場合は `$obniz` で呼び出せます。
+
+**Claude Code**
 
 ```shell
 claude plugin marketplace add obniz/obniz-cli
 claude plugin install obniz-cli@obniz
 ```
-
-ほかのエージェントでは、[Skill のフォルダー](./skills/obniz)を、そのエージェントが Skill を読む場所にコピーしてください。Skill がなくても、`obniz --help` を読めば使えます。
 
 読み取るコマンドと変更するコマンドは分かれています。そのため、読み取りだけを許可し、実物が動く操作は毎回確認する、という使い方ができます。Claude Code では、次の許可ルールでそうなります。
 
@@ -107,6 +122,10 @@ claude plugin install obniz-cli@obniz
 ```
 
 `api query` も読み取りだけですが、デバイスキーなどの秘密の値も表示できます。
+
+**ほかのエージェント**
+
+ほかのエージェントでは、[Skill のフォルダー](./skills/obniz)を、そのエージェントが Skill を読む場所にコピーしてください。Skill がなくても、`obniz --help` を読めば使えます。
 
 チャットアプリの AI のように、コマンドを実行できない場合は、[obniz MCP Server](https://docs.obniz.com/ja/developer/mcp-server/) を使ってください。
 

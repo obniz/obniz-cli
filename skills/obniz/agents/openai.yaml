@@ -1,0 +1,4 @@
+interface:
+  display_name: "obniz CLI"
+  short_description: "Check obniz devices, read sensors, and run JavaScript or Lua"
+  default_prompt: "Use $obniz to list my online devices with their hardware and obnizOS versions."

@@ -61,7 +61,7 @@ The package is `obniz-cli`, and the command is `obniz`. To run it without instal
 
 ## Use it with AI agents
 
-An agent that can run commands, such as Claude Code, can also work with your devices. It writes code, tries it on the real device, reads the result and corrects it. For example, tell it:
+An agent that can run commands, such as OpenAI Codex or Claude Code, can also work with your devices. It writes code, tries it on the real device, reads the result and corrects it. For example, tell it:
 
 > There is an SHT31 on my obniz device 1234-5678, with SDA on io0 and SCL on io1. What is the temperature?
 
@@ -69,14 +69,29 @@ An agent that can run commands, such as Claude Code, can also work with your dev
 
 > Which of my devices are offline, and since when?
 
-For Claude Code, there is a Skill. It explains the commands, and what to be careful about when real things move:
+Codex and Claude Code share a [skill](./skills/obniz/SKILL.md) that explains the commands and what to watch out for when controlling real hardware. First, [install the CLI and sign in](#get-started) where the agent runs commands.
+
+**OpenAI Codex**
+
+Add the plugin with Codex CLI.
+
+```shell
+codex plugin marketplace add obniz/obniz-cli
+codex plugin add obniz-cli@obniz
+```
+
+In a new session, open `/skills` and select `obniz-cli:obniz`. Try a first request that leaves the devices as they are.
+
+> $obniz-cli:obniz List my online devices with their IDs, hardware and obnizOS versions.
+
+To use the skill in just one project, skip the plugin and copy [`skills/obniz`](./skills/obniz) to `.agents/skills/obniz` in that project. Invoke it with `$obniz`.
+
+**Claude Code**
 
 ```shell
 claude plugin marketplace add obniz/obniz-cli
 claude plugin install obniz-cli@obniz
 ```
-
-For other agents, copy [its folder](./skills/obniz) to the place where they look for Skills. An agent without it can still use `obniz --help`.
 
 Reading and changing are different commands, so you can let an agent use the ones that read, and decide each time about those that move something real. In Claude Code, these permission rules do that:
 
@@ -107,6 +122,10 @@ Reading and changing are different commands, so you can let an agent use the one
 ```
 
 `api query` only reads too, but it can also show secrets, such as device keys.
+
+**Other agents**
+
+For other agents, copy [the skill folder](./skills/obniz) to the place where they look for skills. An agent without it can still use `obniz --help`.
 
 An AI that cannot run commands, such as one in a chat app, can use the [obniz MCP Server](https://docs.obniz.com/developer/mcp-server/) instead.
 

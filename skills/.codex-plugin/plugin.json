@@ -1,0 +1,22 @@
+{
+  "name": "obniz-cli",
+  "version": "0.1.0",
+  "description": "Work with obniz Cloud and control devices running obnizOS using the obniz command.",
+  "author": { "name": "obniz inc" },
+  "homepage": "https://docs.obniz.com/developer/cli/",
+  "repository": "https://github.com/obniz/obniz-cli",
+  "license": "MIT",
+  "skills": "./obniz",
+  "interface": {
+    "displayName": "obniz CLI",
+    "shortDescription": "Read sensors and run code on obniz devices",
+    "longDescription": "List devices, check their connections, read sensors and test JavaScript or Lua on real hardware. Requires the obniz CLI and access to your devices through obniz Cloud.",
+    "developerName": "obniz inc",
+    "capabilities": ["Read", "Write"],
+    "defaultPrompt": [
+      "Which of my obniz devices are online, and which version of obnizOS is each running?",
+      "Which of my active obniz devices are offline, and since when?",
+      "Write a JavaScript file that reads a voltage with obniz. Ask me which pin to use before running it."
+    ]
+  }
+}
