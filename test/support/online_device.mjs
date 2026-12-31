@@ -151,13 +151,18 @@ export async function startOnlineDevice({
       connection.isOpen = false;
       clearInterval(timer);
     });
-    const receive = (data, isBinary) => {
+    client.on("message", (data, isBinary) => {
+      // Text is for obniz Cloud itself.
       if (!isBinary) {
         for (const { ws } of JSON.parse(data)) {
           connection.resets = ws.reset_obniz_on_ws_disconnection;
         }
         return;
       }
+      // The device is farther away. It does not get what is still on its way when the connection ends.
+      setTimeout(() => connection.isOpen && receive(data), 20);
+    });
+    const receive = (data) => {
       for (const { name, payload } of read(data)) {
         if (name !== "System PingPong") {
           connection.received.push([name, ...payload]);
@@ -166,10 +171,6 @@ export async function startOnlineDevice({
         if (answer) sendAll([answer].flat());
       }
     };
-    // As through a network: what is still on its way when the connection ends never arrives.
-    client.on("message", (...message) => {
-      setTimeout(() => connection.isOpen && receive(...message), 20);
-    });
     send({ ws: { ready: true, obniz: { hw: hardware, firmware } } });
   });
 

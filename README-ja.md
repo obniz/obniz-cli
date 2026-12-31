@@ -12,7 +12,7 @@ obniz ad read 1234-5678 0                # ピン 0 の電圧を読む
 obniz run 1234-5678 measure.mjs          # 手元の JavaScript でデバイスを動かす
 obniz lua write 1234-5678 main.lua       # デバイスだけで動くプログラムを入れる
 obniz storage push 1234-5678 files       # デバイスにファイルをコピーする
-obniz os flash -p AUTO                   # 手元のボードに obnizOS を書き込む
+obniz device ota 1234-5678               # ネットワーク経由で obnizOS を更新する
 ```
 
 - [デバイスを操作する](#デバイスを操作する): ピンの操作、センサーの読み取り、Bluetooth 機器の検出、自分のコードの実行、Lua とファイルの書き込み

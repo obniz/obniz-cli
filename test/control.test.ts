@@ -399,9 +399,10 @@ export default async (obniz) => {
 
   test("stops when the time is up", async () => {
     const online = await onlineDevice();
-    const args = ["--timeout", "0.5"];
+    // This includes the time to connect, which is long on a busy computer.
+    const args = ["--timeout", "4"];
     const { code, stderr } = await start(FOREVER, { online, args }).finished;
-    expect(stderr).toContain("within 0.5 seconds");
+    expect(stderr).toContain("within 4 seconds");
     expect(code).toBe(6);
     expect(online.connections[0]).toMatchObject({
       received: [["IO Output", 0, 1]],

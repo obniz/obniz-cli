@@ -12,7 +12,7 @@ obniz ad read 1234-5678 0                # what is the voltage on pin 0?
 obniz run 1234-5678 measure.mjs          # run your JavaScript with a device
 obniz lua write 1234-5678 main.lua       # let a device work by itself
 obniz storage push 1234-5678 files       # copy files to a device
-obniz os flash -p AUTO                   # write obnizOS to the board on your desk
+obniz device ota 1234-5678               # update obnizOS through the network
 ```
 
 - [Control devices](#control-devices): switch pins, read sensors, find Bluetooth devices, run your code, put Lua and files on a device
