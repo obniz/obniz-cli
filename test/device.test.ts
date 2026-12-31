@@ -29,15 +29,15 @@ const networkFile = (content: object = NETWORK) => {
 
 const types = (events: DeviceEvent[]) => events.map((event) => event.type);
 
-const written = (name: string, offset: number) => ({
+const written = (name: string, offset: number, content = firmware(name)) => ({
   type: "write",
   name,
   offset,
-  sha1: createHash("sha1").update(firmware(name)).digest("hex"),
+  sha1: createHash("sha1").update(content).digest("hex"),
 });
 
 describe.concurrent("os:flash", () => {
-  test("writes the three files of obnizOS to their places", async () => {
+  test("writes the files of obnizOS to their places", async () => {
     const cloud = await fakeCloud();
     const { code, stdout, stderr, device } = await runCli(
       ["os:flash", "-p", PORT],
@@ -49,6 +49,7 @@ describe.concurrent("os:flash", () => {
       written("bootloader", 0x1000),
       written("app", 0x10000),
       written("partition", 0x8000),
+      written("ota_data", 0xd000),
     ]);
     // Without a version, the newest one that is not a beta.
     expect(stdout).toBe(`${PORT} has obnizOS 7.1.0 for esp32w.\n`);
@@ -69,14 +70,26 @@ describe.concurrent("os:flash", () => {
 
   test("puts the bootloader where the chip needs it", async () => {
     const { code, device } = await runCli(
-      ["os:flash", "-p", PORT, "-h", "blewifi_gw2", "-v", "7.0.0"],
+      ["os:flash", "-p", PORT, "-h", "blewifi_gw2"],
       { cloud: await fakeCloud(), device: { chip: "esp32c3" } },
     );
     expect(code).toBe(0);
+    expect(device).toContainEqual(
+      expect.objectContaining(written("bootloader", 0)),
+    );
+  });
+
+  test("writes empty OTA data if obniz Cloud has none, to the place that the version has for it", async () => {
+    const { code, device } = await runCli(
+      ["os:flash", "-p", PORT, "-v", "7.0.0"],
+      { cloud: await fakeCloud(), device: WITH_OS },
+    );
+    expect(code).toBe(0);
     expect(device.filter(({ type }) => type === "write")).toMatchObject([
-      written("bootloader", 0),
+      written("bootloader", 0x1000),
       written("app", 0x10000),
-      written("partition", 0x8000),
+      written("partition", 0x8000, firmware("partition_old")),
+      written("ota_data", 0x2b0000, Buffer.alloc(0x2000, 0xff)),
     ]);
   });
 
@@ -113,18 +126,19 @@ describe.concurrent("os:flash", () => {
     );
   });
 
-  test("downloads a version only once", async () => {
+  test.each([
+    ["7.1.0", ["app", "bootloader", "partition", "ota_data"]],
+    ["7.0.0", ["app", "bootloader", "partition_old"]],
+  ])("downloads version %s only once", async (version, files) => {
     const cloud = await fakeCloud();
     const home = temporaryDir();
-    const args = ["os:flash", "-p", PORT, "-v", "7.1.0"];
+    const args = ["os:flash", "-p", PORT, "-v", version];
     await runCli(args, { cloud, home, device: NEW });
     const { code } = await runCli(args, { cloud, home, device: NEW });
     expect(code).toBe(0);
-    expect(cloud.fields().filter((f) => f.startsWith("/firmware"))).toEqual([
-      "/firmware/app",
-      "/firmware/bootloader",
-      "/firmware/partition",
-    ]);
+    expect(cloud.fields().filter((f) => f.startsWith("/firmware"))).toEqual(
+      files.map((name) => `/firmware/${name}`),
+    );
   });
 
   test("writes nothing if a file cannot be downloaded", async () => {
@@ -179,7 +193,7 @@ describe.concurrent("os:flash", () => {
     cli.child.stderr?.destroy();
     const { code, device } = await cli.finished;
     expect(code).toBe(0);
-    expect(types(device).filter((type) => type === "write")).toHaveLength(3);
+    expect(types(device).filter((type) => type === "write")).toHaveLength(4);
   });
 
   test("goes back to the first speed if the connection is too bad for more", async () => {
@@ -197,7 +211,7 @@ describe.concurrent("os:flash", () => {
       "boot",
       "stub",
     ]);
-    expect(types(device).filter((type) => type === "write")).toHaveLength(3);
+    expect(types(device).filter((type) => type === "write")).toHaveLength(4);
   });
 
   test("ends with 1 if the flash has something else than what was sent", async () => {

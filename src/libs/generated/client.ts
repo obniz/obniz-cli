@@ -631,6 +631,7 @@ export type GetOsVersionsQuery = {
     app_url: string;
     bootloader_url: string;
     partition_url: string;
+    ota_data_initial_url: string | null;
     isPublic: boolean;
   } | null>;
 };
@@ -1013,6 +1014,7 @@ export const GetOsVersionsDocument: Document<
       app_url
       bootloader_url
       partition_url
+      ota_data_initial_url
       isPublic
     }
   }

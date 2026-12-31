@@ -42,7 +42,9 @@ const isC3 = start.chip === "esp32c3";
 const PARTITIONS = {
   [isC3 ? 0 : 0x1000]: "bootloader",
   0x8000: "partition",
+  0xd000: "ota_data",
   0x10000: "app",
+  0x2b0000: "ota_data",
 };
 const ROM_BAUD = 115200;
 const SPI_CMD = isC3 ? 0x60002000 : 0x3ff42000;

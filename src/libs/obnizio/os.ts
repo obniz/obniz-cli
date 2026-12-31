@@ -66,6 +66,7 @@ export default class OS {
       app_path: filepath(hardware, version, "app"),
       bootloader_path: filepath(hardware, version, "bootloader"),
       partition_path: filepath(hardware, version, "partition"),
+      ota_data_path: filepath(hardware, version, "ota_data"),
     };
     logger.log(`Downloading files from obnizCloud`);
     if (!Object.values(files).every((file) => fs.existsSync(file))) {
@@ -73,6 +74,12 @@ export default class OS {
       await download(os.app_url, files.app_path);
       await download(os.bootloader_url, files.bootloader_path);
       await download(os.partition_url, files.partition_path);
+      if (os.ota_data_initial_url) {
+        await download(os.ota_data_initial_url, files.ota_data_path);
+      } else {
+        // obniz Cloud does not have it for older versions. It is always the same: empty.
+        save(Buffer.alloc(0x2000, 0xff), files.ota_data_path);
+      }
     }
     logger.log(`Download finished`);
     return files;
@@ -87,7 +94,10 @@ async function download(url: string, file: string) {
       `Could not download obnizOS from ${new URL(url).host} (HTTP ${response.status}).`,
     );
   }
-  const content = Buffer.from(await response.arrayBuffer());
+  save(Buffer.from(await response.arrayBuffer()), file);
+}
+
+function save(content: Buffer, file: string) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   // Only complete files get the final name: later runs take them without checking.
   const temporary = `${file}.${process.pid}`;
