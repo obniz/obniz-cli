@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { CliError, ExitCode } from "../errors.js";
 import { confirm } from "./common/prompt.js";
+import { forEachDevice } from "./common/several.js";
 
 /** How an option or an argument looks on the command line. */
 export interface Flag {
@@ -16,6 +17,8 @@ export interface Flag {
   hidden?: boolean;
   /** Can be given more than once. The command gets a list. */
   repeatable?: boolean;
+  /** The command line also takes a list here, and runs the command with each of them. */
+  several?: boolean;
   /** Mostly an empty value is an unset variable in a script, so it is refused without this. */
   emptyAllowed?: boolean;
 }
@@ -101,37 +104,55 @@ export function defineCommand<Options extends z.ZodRawShape, Result>(
       name,
     ]),
   );
+  type Input = { [Name in keyof Options]?: unknown } & Record<string, unknown>;
+
+  const parse = (input: Input) => {
+    const given = Object.entries(input)
+      .map(([name, value]) => [longNames.get(name) ?? name, value] as const)
+      .filter(([, value]) => value != null && value !== "");
+    const parsed = schema.safeParse(Object.fromEntries(given));
+    if (!parsed.success) {
+      const messages = parsed.error.issues.map((issue) => {
+        const flag = flagOf(issue.path[0]);
+        return `${flag ? nameOf(flag) : issue.path.join(".")}: ${issue.message}`;
+      });
+      throw new CliError(messages.join("\n"), ExitCode.Usage);
+    }
+    const { json, yes } = parsed.data as { json?: boolean; yes?: boolean };
+    // Without the options that were added above.
+    const own = Object.fromEntries(
+      Object.entries(parsed.data).filter(([name]) => name in spec.options),
+    ) as typeof parsed.data;
+    return {
+      own,
+      isJson: Boolean(json && spec.show),
+      // Only the command line says "no" here. A program that calls execute() has decided.
+      isAsked: spec.question && yes === false,
+    };
+  };
+
   return {
     ...spec,
     options,
-    async execute(
-      input: { [Name in keyof Options]?: unknown } & Record<string, unknown>,
-      signal?: AbortSignal,
-    ): Promise<Result> {
-      const given = Object.entries(input)
-        .map(([name, value]) => [longNames.get(name) ?? name, value] as const)
-        .filter(([, value]) => value != null && value !== "");
-      const parsed = schema.safeParse(Object.fromEntries(given));
-      if (!parsed.success) {
-        const messages = parsed.error.issues.map((issue) => {
-          const flag = flagOf(issue.path[0]);
-          return `${flag ? nameOf(flag) : issue.path.join(".")}: ${issue.message}`;
-        });
-        throw new CliError(messages.join("\n"), ExitCode.Usage);
-      }
-      const { json, yes } = parsed.data as { json?: boolean; yes?: boolean };
-      // Only the command line says "no" here. A program that calls execute() has decided.
-      if (spec.question && yes === false) {
-        await confirm(spec.question(parsed.data));
-      }
-      // Without the options that were added above.
-      const own = Object.fromEntries(
-        Object.entries(parsed.data).filter(([name]) => name in spec.options),
-      ) as typeof parsed.data;
+    async execute(input: Input, signal?: AbortSignal): Promise<Result> {
+      const { own, isJson, isAsked } = parse(input);
+      if (isAsked) await confirm(spec.question!(own));
       const result = await spec.run(own, signal);
-      if (json && spec.show) printJson(result);
+      if (isJson) printJson(result);
       else spec.show?.(result);
       return result;
+    },
+    /** Does the same with several devices. */
+    async executeForEach(ids: string[], input: Input): Promise<void> {
+      const { own, isJson, isAsked } = parse({ ...input, id: ids[0] });
+      const names = `${ids.length} devices (${ids.join(", ")})`;
+      if (isAsked) await confirm(spec.question!({ ...own, id: names }));
+      const results = await forEachDevice(ids, {
+        run: (id) => spec.run({ ...own, id }),
+        show: isJson ? () => {} : (result) => spec.show?.(result),
+      });
+      if (isJson) printJson(results.all);
+      if (results.failure) throw results.failure;
     },
   };
 }

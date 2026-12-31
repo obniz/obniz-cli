@@ -6,10 +6,11 @@ import { option } from "./define.js";
 const text = () => z.string().optional();
 
 /** Accepts "12345678" as well. What obniz Cloud cannot read as an ID, it takes for all devices. */
-export const obnizId = z
-  .string()
-  .regex(/^\d{4}-?\d{4}$/, "must look like 1234-5678")
-  .transform((id) => id.replace(/^(\d{4})-?/, "$1-"));
+export const obnizId = () =>
+  z
+    .string()
+    .regex(/^\d{4}-?\d{4}$/, "must look like 1234-5678")
+    .transform((id) => id.replace(/^(\d{4})-?/, "$1-"));
 
 export const existingFile = () =>
   z.string().refine((file) => fs.existsSync(file), {
@@ -36,10 +37,22 @@ const DEVICE = "Device:";
 const NETWORK = "Network settings:";
 const CLOUD = "obniz Cloud:";
 
+/** For a command that does one thing and ends. */
 export const deviceArgument = {
   id: option(
+    {
+      flags: "<obnizID>",
+      help: "the device, such as 1234-5678, or several with commas. - reads them from stdin",
+      several: true,
+    },
+    obnizId(),
+  ),
+};
+
+export const oneDeviceArgument = {
+  id: option(
     { flags: "<obnizID>", help: "the device, such as 1234-5678" },
-    obnizId,
+    obnizId(),
   ),
 };
 
@@ -96,7 +109,7 @@ export const deviceOptions = {
       help: "obnizID to write to the device. Its device key is taken from obniz Cloud",
       group: DEVICE,
     },
-    obnizId.optional(),
+    obnizId().optional(),
   ),
   devicekey: option(
     {
@@ -113,7 +126,7 @@ export const deviceOptions = {
       group: DEVICE,
       hidden: true,
     },
-    obnizId.optional(),
+    obnizId().optional(),
   ),
 };
 

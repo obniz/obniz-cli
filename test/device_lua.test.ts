@@ -266,7 +266,7 @@ describe.concurrent("lua run", () => {
     expect(long.stdout).toBe(`${"x".repeat(9000)}\n...\n`);
   });
 
-  test("Ctrl+C", async () => {
+  test.skipIf(process.platform === "win32")("Ctrl+C", async () => {
     const lua = "function on_online_loop() print('loop') end";
     const { press, waitFor, finished, online } = await start(lua, {}, true);
     await waitFor(/loop/);

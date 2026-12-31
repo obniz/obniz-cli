@@ -16,7 +16,7 @@ import {
 import { LUA_FILE, startLua, stopLua } from "../../libs/obnizio/lua.js";
 import { printTable } from "../common/table.js";
 import { defineCommand, option } from "../define.js";
-import { deviceArgument, tokenOption } from "../options.js";
+import { deviceArgument, oneDeviceArgument, tokenOption } from "../options.js";
 import { GROUP, useDevice } from "./use_device.js";
 
 export const StorageListCommand = defineCommand({
@@ -48,7 +48,7 @@ export const StoragePullCommand = defineCommand({
   description: `Copies all files from the storage of a device into a folder. PLUA is the Lua that is saved there, and KVS has the values that it has saved with storage.kvsSave().`,
   group: GROUP,
   options: {
-    ...deviceArgument,
+    ...oneDeviceArgument,
     folder: option(
       {
         flags: "<folder>",

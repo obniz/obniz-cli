@@ -18,7 +18,12 @@ import {
 import { readFile, saveFile } from "../../libs/obnizio/device_files.js";
 import { PrepareToken } from "../common/prepare_token.js";
 import { defineCommand, option } from "../define.js";
-import { deviceArgument, existingFile, tokenOption } from "../options.js";
+import {
+  deviceArgument,
+  existingFile,
+  oneDeviceArgument,
+  tokenOption,
+} from "../options.js";
 import {
   GROUP,
   MAX_SECONDS,
@@ -42,7 +47,7 @@ export const LuaRunCommand = defineCommand({
 The Lua that is saved on the device stops meanwhile. Only its global variables are still there. In the end the device is reset, which turns all outputs off, and the saved Lua starts again.`,
   group: GROUP,
   options: {
-    ...deviceArgument,
+    ...oneDeviceArgument,
     ...luaFile,
     duration: option(
       {
@@ -125,7 +130,7 @@ export const LuaReplCommand = defineCommand({
 The code has the same global variables as the Lua that is saved on the device. It is not saved: what you define or change is gone when the device restarts.`,
   group: GROUP,
   options: {
-    ...deviceArgument,
+    ...oneDeviceArgument,
     timeout: option(
       {
         flags: "--timeout <seconds>",

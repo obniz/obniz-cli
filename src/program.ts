@@ -1,4 +1,5 @@
 import { Argument, Command as Program, Help, Option } from "commander";
+import { isList, readIds } from "./command/common/several.js";
 import { type Command, flags, isArgument, nameOf } from "./command/define.js";
 import { commands } from "./command/index.js";
 import { CliError, ExitCode } from "./errors.js";
@@ -18,6 +19,10 @@ const NOTES = `
 Run "obniz <command> --help" to see the options of a command.
 
 Results are written to stdout, everything else to stderr. With --json, stdout is JSON.
+
+Most commands for a device also take several of them:
+  obniz device reboot 1234-5678,8765-4321
+  obniz device list --online --ids | obniz device ota - --yes
 
 Environment variables:
   OBNIZ_TOKEN  API key to use instead of the sign-in
@@ -124,7 +129,12 @@ function addCommand(program: Program, command: Command) {
         );
       }
     }
-    await command.execute({ yes: false, ...options });
+    const input = { yes: false, ...options };
+    const several = args.find((flag) => flag.several);
+    const given = several && options[several.key];
+    if (!given || !isList(given)) return void (await command.execute(input));
+    const ids = await readIds(given, command.options[several.key]);
+    await command.executeForEach(ids, input);
   });
 }
 
