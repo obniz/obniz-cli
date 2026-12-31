@@ -13,6 +13,9 @@ const BLOCK = 4096;
 
 export const spaceFor = (size: number) => Math.ceil(size / BLOCK) * BLOCK;
 
+/** Seconds for all files together. The network of the device may be slow. */
+export const TRANSFER = 600;
+
 /** The device has names such as DATA_01.CSV, always in capital letters, and no folders. */
 export const isFileName = (name: string) =>
   /^[\w!#$%&'()@^`{}~-]{1,8}(\.[\w!#$%&'()@^`{}~-]{1,3})?$/.test(name);
@@ -21,6 +24,8 @@ function storageOf(obniz: Obniz) {
   if (!obniz.storage) {
     throw new CliError(`${obniz.id} (${obniz.hw}) has no storage.`);
   }
+  // By default, it gives up a file after 30 seconds.
+  obniz.storage.timeout = TRANSFER * 1000;
   return obniz.storage;
 }
 
@@ -36,6 +41,14 @@ export async function saveFile(
   storageOf(obniz).save(name, [...content]);
   // obniz.js does not tell when it is saved. The device reports a failure before it answers this.
   await obniz.pingWait();
+}
+
+/** The words of the device for what obniz.js only reports as a number. */
+export function explainFailure(message: string): string {
+  const [, number] = message.match(/moduleNo=17,.* returned=(\d+)/) ?? [];
+  return (
+    { "19": "Storage not mounted", "28": "Storage full" }[number] ?? message
+  );
 }
 
 /** The size of every file, and the space that there is for all files together. */

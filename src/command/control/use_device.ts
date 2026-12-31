@@ -2,6 +2,7 @@ import type Obniz from "obniz";
 import { z } from "zod";
 import { CliError, ExitCode } from "../../errors.js";
 import { control } from "../../libs/obnizio/control.js";
+import { explainFailure } from "../../libs/obnizio/device_files.js";
 import { PrepareToken } from "../common/prepare_token.js";
 
 export const TIMEOUT = 30;
@@ -32,7 +33,9 @@ export async function useDevice<Result>(
       // What the device reports, such as an output with too much load. It may send nothing else, so
       // there is no use in waiting for an answer.
       obniz.onerror = (_, error) =>
-        fail(new CliError(error.message.replace(/^Error: /, "")));
+        fail(
+          new CliError(explainFailure(error.message.replace(/^Error: /, ""))),
+        );
       return await work(obniz, fail);
     },
   );

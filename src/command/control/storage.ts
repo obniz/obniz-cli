@@ -11,15 +11,13 @@ import {
   readFile,
   saveFile,
   spaceFor,
+  TRANSFER,
 } from "../../libs/obnizio/device_files.js";
 import { LUA_FILE, startLua } from "../../libs/obnizio/lua.js";
 import { printTable } from "../common/table.js";
 import { defineCommand, option } from "../define.js";
 import { deviceArgument, tokenOption } from "../options.js";
 import { GROUP, useDevice } from "./use_device.js";
-
-/** Seconds for all files together. The network of the device may be slow. */
-const TRANSFER = 600;
 
 export const StoragePullCommand = defineCommand({
   name: "storage pull",

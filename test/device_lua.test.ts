@@ -238,7 +238,7 @@ describe.concurrent("lua write", () => {
   test("the storage is full, or there is none", async () => {
     const large = Buffer.alloc(9000, "-");
     const full = await write(large, { space: 8192 });
-    expect(full.stderr).toContain("error: ");
+    expect(full.stderr).toBe("error: Storage full\n");
     expect(full.code).toBe(1);
 
     // obnizOS 7 does not report it.
