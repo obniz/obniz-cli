@@ -446,7 +446,7 @@ The names of earlier versions, such as `os:flash`, [still work](#names-in-earlie
 
 ## Names in earlier versions
 
-These still work, and so does the command `obniz-cli`.
+These still work, and so does the command `obniz-cli`. The [release notes of 1.0.0](https://github.com/obniz/obniz-cli/releases/tag/v1.0.0) say what else to check when you update from 0.14 or earlier.
 
 | Earlier                                      | Now                         |
 | -------------------------------------------- | --------------------------- |

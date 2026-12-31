@@ -1,6 +1,6 @@
 {
   "name": "obniz-cli",
-  "version": "0.1.0",
+  "version": "1.0.0",
   "description": "Work with obniz Cloud and control devices running obnizOS using the obniz command.",
   "author": { "name": "obniz inc" },
   "homepage": "https://docs.obniz.com/developer/cli/",

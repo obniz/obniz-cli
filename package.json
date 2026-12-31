@@ -1,6 +1,6 @@
 {
   "name": "obniz-cli",
-  "version": "0.14.0",
+  "version": "1.0.0",
   "description": "Control real devices, such as an ESP32 or an obniz Board, from the terminal, scripts and AI agents: pins, sensors, Bluetooth, Lua, files, obnizOS and obniz Cloud",
   "keywords": [
     "obniz",

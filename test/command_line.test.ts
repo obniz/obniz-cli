@@ -3,6 +3,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { z } from "zod";
 import pkg from "../package.json" with { type: "json" };
+import codexPlugin from "../skills/.codex-plugin/plugin.json" with { type: "json" };
 import { flags, isArgument } from "../src/command/define.js";
 import { commands } from "../src/command/index.js";
 import { buildProgram } from "../src/program.js";
@@ -12,6 +13,10 @@ describe("help and version", () => {
   test.concurrent.each([["--version"], ["-v"]])("%s", async (flag) => {
     const { code, stdout } = await runCli([flag]);
     expect([code, stdout]).toEqual([0, `version ${pkg.version}\n`]);
+  });
+
+  test("the plugin for Codex has the same version", () => {
+    expect(codexPlugin.version).toBe(pkg.version);
   });
 
   test.concurrent.each([[[]], [["--help"]], [["-h"]], [["help"]]])(
