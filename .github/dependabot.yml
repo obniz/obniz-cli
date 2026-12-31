@@ -8,12 +8,22 @@ updates:
       # One pull request for all small updates. Each major version gets its own.
       minor-and-patch:
         update-types: [minor, patch]
+      # And one for everything that closes a security hole.
+      security:
+        applies-to: security-updates
+        patterns: ["*"]
     ignore:
       # Has to be the version that @9wick/node-web-serial-ponyfill uses.
       - dependency-name: serialport
         update-types: ["version-update:semver-major"]
       # Has to be the oldest Node.js version that package.json allows.
       - dependency-name: "@types/node"
+        update-types: ["version-update:semver-major"]
+      # Version 6 and later need a newer Node.js than package.json allows.
+      - dependency-name: "@inquirer/*"
+        update-types: ["version-update:semver-major"]
+      # typescript-eslint does not support version 7 yet.
+      - dependency-name: typescript
         update-types: ["version-update:semver-major"]
 
   - package-ecosystem: github-actions
