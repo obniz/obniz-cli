@@ -22,6 +22,8 @@ obniz device ota 1234-5678               # ネットワーク経由で obnizOS �
 - [スクリプトから使う](#スクリプトから使う): JSON と終了コード
 - [コマンドの一覧](#コマンドの一覧)
 
+手順ごとの説明は、[ドキュメント](https://docs.obniz.com/ja/developer/cli/)にあります。
+
 ## 始め方
 
 [Node.js](https://nodejs.org/) 22.13 以降が必要です。macOS、Windows、Linux で使えます。

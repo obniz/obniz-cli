@@ -22,6 +22,8 @@ obniz device ota 1234-5678               # update obnizOS through the network
 - [Use it in scripts](#use-it-in-scripts): JSON and exit codes
 - [All commands](#all-commands)
 
+Step by step instructions are in the [documentation](https://docs.obniz.com/developer/cli/).
+
 ## Get started
 
 You need [Node.js](https://nodejs.org/) 22.13 or later, on macOS, Windows or Linux.
