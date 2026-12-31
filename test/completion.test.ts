@@ -78,7 +78,10 @@ function runIn(shell: string, args: string[], script: string) {
     mode: 0o755,
   });
   // As npm does it. On Windows, PowerShell takes this one.
-  fs.writeFileSync(path.join(dir, "obniz.ps1"), `& ${command} $args\n`);
+  fs.writeFileSync(
+    path.join(dir, "obniz.ps1"),
+    `if ($MyInvocation.ExpectingInput) { $input | & ${command} $args } else { & ${command} $args }\n`,
+  );
   const { stdout, stderr } = spawnSync(shell, [...args, script], {
     encoding: "utf8",
     env: {
@@ -133,9 +136,11 @@ test.skipIf(!has("zsh", "--version"))("zsh", () => {
 
 const POWERSHELL = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command"];
 
-test
+const inPowerShell = test
   .skipIf(process.platform !== "win32" && !has("pwsh", "--version"))
-  .each(process.platform === "win32" ? ["pwsh", "powershell"] : ["pwsh"])(
+  .each(process.platform === "win32" ? ["pwsh", "powershell"] : ["pwsh"]);
+
+inPowerShell(
   "%s",
   (shell) => {
     const script = `
@@ -151,6 +156,22 @@ test
       "--version: version of obnizOS (default: the latest)",
       "on: what the pin is from now on",
       "off: what the pin is from now on",
+    ]);
+  },
+  30_000,
+);
+
+// There, a comma makes a list of its own, which arrives with spaces.
+inPowerShell(
+  "%s passes several devices on",
+  (shell) => {
+    const script = `
+      foreach ($shown in (obniz device get 1234-5678,1111 2>&1 | Out-String), ('1234-5678', '2222' | obniz device get - 2>&1 | Out-String)) {
+        [regex]::Match($shown, '\\w+ must look like 1234-5678').Value
+      }`;
+    expect(runIn(shell, POWERSHELL, script)).toEqual([
+      "1111 must look like 1234-5678",
+      "2222 must look like 1234-5678",
     ]);
   },
   30_000,
