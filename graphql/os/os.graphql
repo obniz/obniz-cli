@@ -1,0 +1,9 @@
+query getOsVersions($hardware: String!) {
+  os(hardware: $hardware) {
+    version
+    app_url
+    bootloader_url
+    partition_url
+    isPublic
+  }
+}

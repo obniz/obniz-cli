@@ -1,16 +1,19 @@
-import { SerialPort } from "serialport";
-import { SerialPortInfo } from "../../types.js";
+import { SerialGuess } from "../../libs/os/serial/guess.js";
+import type { SerialPortInfo } from "../../types.js";
+import { describePort } from "../common/prepare_port.js";
+import { defineCommand } from "../define.js";
 
 export const PortsCommand = async (): Promise<SerialPortInfo[]> => {
-  const ports = await SerialPort.list();
+  const { ports } = await SerialGuess();
   console.log(`===Founded Serial Ports===`);
-
-  for (let i = 0; i < ports.length; i++) {
-    const port = ports[i];
-    console.log(
-      `${port.path}${port.manufacturer ? ` (${port.manufacturer})` : ``}`,
-    );
-  }
-
+  for (const port of ports) console.log(describePort(port));
   return ports;
 };
+
+export const SerialPortsCommand = defineCommand({
+  name: "os:ports",
+  summary: "List the serial ports of this machine",
+  group: "obnizOS:",
+  options: {},
+  run: PortsCommand,
+});

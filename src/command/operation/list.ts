@@ -1,30 +1,20 @@
 import { Operation } from "../../libs/obnizio/operation.js";
-import { Command } from "../arg.js";
-import { getDefaultStorage } from "../../libs/storage.js";
+import { checkOperationPermission } from "../common/prepare_config_from_operation.js";
+import { PrepareToken } from "../common/prepare_token.js";
+import { defineCommand } from "../define.js";
+import { tokenOption } from "../options.js";
 
-export const OperationListCommand: Command = {
-  help: `Show your operation list
-      --token       Token of api key which use instead of user signin.
-  `,
-  async execute(args: any) {
-    const token = args.token || getDefaultStorage().get("token");
-    if (!token) {
-      console.log(`Not Sign In`);
-      return;
-    }
-    if (!(await Operation.checkPermission(token))) {
-      console.log(
-        `You don't have Facility permission. Please 'obniz-cli signin' again`,
-      );
-      return;
-    }
-
+export const OperationListCommand = defineCommand({
+  name: "operation:list",
+  summary: "List your operations",
+  group: "Operations:",
+  options: tokenOption,
+  async run(args) {
+    const token = PrepareToken(args);
+    await checkOperationPermission(token);
     console.log(`Contacting to obniz Cloud...`);
-
-    const operations = await Operation.getList(token);
-
-    operations.map((op) => {
-      console.log(` - ${op?.node?.name} (${op?.facilityName})`);
-    });
+    for (const operation of await Operation.getList(token)) {
+      console.log(` - ${operation?.node?.name} (${operation?.facilityName})`);
+    }
   },
-};
+});

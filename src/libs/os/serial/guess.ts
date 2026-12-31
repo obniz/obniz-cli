@@ -1,46 +1,24 @@
-import { SerialPort } from "serialport";
-import { SerialPortInfo } from "../../../types.js";
+import { CliError } from "../../../errors.js";
+import type { SerialPortInfo } from "../../../types.js";
+import { loadSerialPort } from "../../usb.js";
 
+/** Lists the serial ports and guesses which one is an obniz device. */
 export const SerialGuess = async () => {
-  let portname;
-  const serialInfo = await findUsbSerials();
-  const availablePorts = serialInfo.availablePorts;
-  if (availablePorts.length === 0) {
-    // not found
-  } else if (availablePorts.length === 1) {
-    portname = availablePorts[0];
-  } else if (availablePorts.length > 1) {
-    console.error("multiple usbserial found");
-    for (let i = 0; i < availablePorts.length; i++) {
-      console.log(" - " + availablePorts[i] + ` ${i === 0 ? "CHOOSED" : ""}`);
-    }
-    portname = availablePorts[0];
+  const SerialPort = await loadSerialPort();
+  let ports: SerialPortInfo[];
+  try {
+    ports = await SerialPort.list();
+  } catch (cause) {
+    // In a container, for example, where udevadm is missing.
+    throw new CliError(
+      `The serial ports of this machine cannot be listed: ${(cause as Error).message}`,
+      undefined,
+      { cause },
+    );
   }
-  return { portname, ports: serialInfo.ports };
+  return { portname: ports.find(looksLikeDevice)?.path, ports };
 };
 
-interface ISerialInfo {
-  availablePorts: string[];
-  ports: SerialPortInfo[];
-}
-
-async function findUsbSerials(): Promise<ISerialInfo> {
-  const availablePorts: string[] = [];
-  const ports: SerialPortInfo[] = await SerialPort.list();
-  for (const port of ports) {
-    if (port.manufacturer && port.manufacturer.indexOf("M5STACK") >= 0) {
-      availablePorts.push(port.path);
-      break;
-    } else if (port.path.indexOf("tty.SLAB") >= 0) {
-      availablePorts.push(port.path);
-      break;
-    } else if (port.path.indexOf("ttyUSB") >= 0) {
-      availablePorts.push(port.path);
-      break;
-    } else if (port.path.indexOf("usbserial") >= 0) {
-      availablePorts.push(port.path);
-      break;
-    }
-  }
-  return { availablePorts, ports };
-}
+const looksLikeDevice = ({ path, manufacturer }: SerialPortInfo) =>
+  manufacturer?.includes("M5STACK") ||
+  ["tty.SLAB", "ttyUSB", "usbserial"].some((name) => path.includes(name));

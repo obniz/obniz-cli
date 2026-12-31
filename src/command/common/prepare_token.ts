@@ -1,11 +1,13 @@
-import { getDefaultStorage } from "../../libs/storage.js";
+import { CliError, ExitCode } from "../../errors.js";
+import { findToken } from "../../libs/obnizio/sdk.js";
 
-export const PrepareToken = async (input: {
-  token?: string;
-}): Promise<string> => {
-  const token = input.token || getDefaultStorage().get("token");
+export const PrepareToken = (input: { token?: string }): string => {
+  const token = findToken(input.token);
   if (!token) {
-    throw new Error("Token is required");
+    throw new CliError(
+      "Not signed in. Run 'obniz-cli signin', or give an API key with OBNIZ_TOKEN or --token.",
+      ExitCode.Auth,
+    );
   }
   return token;
 };

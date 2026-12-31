@@ -7,21 +7,18 @@ export interface StepLogger {
 }
 
 export interface Logger {
-  log(...args: any[]): void;
+  log(...args: unknown[]): void;
   step(stepName: string): StepLogger;
-  debug(...args: any[]): void;
-  error(...args: any[]): void;
+  debug(...args: unknown[]): void;
+  error(...args: unknown[]): void;
 }
 
-let loggerInstance: null | Logger = null;
+let logger: Logger | null = null;
 
-export function setLogger(logger: Logger) {
-  loggerInstance = logger;
+export function setLogger(next: Logger) {
+  logger = next;
 }
 
-export function getLogger() {
-  if (loggerInstance == null) {
-    loggerInstance = new SimpleLogger();
-  }
-  return loggerInstance;
+export function getLogger(): Logger {
+  return (logger ??= new SimpleLogger());
 }

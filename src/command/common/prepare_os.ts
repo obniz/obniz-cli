@@ -1,37 +1,29 @@
-import { DefaultParams } from "../../defaults.js";
-
 import chalk from "chalk";
-import { ObnizOsSelect } from "../../types.js";
+import { DefaultParams } from "../../defaults.js";
 import { getLogger } from "../../libs/logger/index.js";
 import OS from "../../libs/obnizio/os.js";
-import { FlashObnizOsArgs } from "../parameters.js";
+import type { ObnizOsSelect } from "../../types.js";
 
-export const PrepareOs = async (
-  input: FlashObnizOsArgs,
-): Promise<ObnizOsSelect> => {
+export const PrepareOs = async (input: {
+  hardware?: string;
+  version?: string;
+}): Promise<ObnizOsSelect> => {
   const logger = getLogger();
-  const hardwareInput = input.h || input.hardware;
-  const versionInput = input.v || input.version;
-  if (!hardwareInput) {
+  const hardware = input.hardware || DefaultParams.HARDWARE;
+  if (!input.hardware) {
     logger.log(
-      `no input of hardware. Using default hardware=${chalk.green(DefaultParams.HARDWARE)}`,
+      `no input of hardware. Using default hardware=${chalk.green(hardware)}`,
     );
   }
-  const hardware = hardwareInput || DefaultParams.HARDWARE;
-
-  if (!versionInput) {
+  if (!input.version) {
     logger.log(
-      `no input of version. Connecting obnizCloud to Public Latest Version of hardware=hardware=${chalk.green(hardware)}`,
+      `no input of version. Connecting obnizCloud to Public Latest Version of hardware=${chalk.green(hardware)}`,
     );
   }
-  const version = versionInput || (await OS.latestPublic(hardware));
+  const version = input.version || (await OS.latestPublic(hardware));
 
   logger.log(
     `obnizOS: decided hardware=${chalk.green(hardware)} version=${chalk.green(version)}`,
   );
-
-  return {
-    hardware,
-    version,
-  };
+  return { hardware, version };
 };

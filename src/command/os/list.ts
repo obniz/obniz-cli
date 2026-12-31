@@ -1,39 +1,29 @@
 import chalk from "chalk";
 import { DefaultParams } from "../../defaults.js";
 import OS from "../../libs/obnizio/os.js";
-import { Command } from "../arg.js";
+import { defineCommand } from "../define.js";
+import { hardwareOption, tokenOption } from "../options.js";
 
-export const ListCommand = {
-  help: `List available OS list for hardware.
-
--h --hardware   hardware identifier. Default to ${DefaultParams.HARDWARE}
-  `,
-  async execute(args: { h?: string; hardware?: string }) {
-    let hardware = args.h || args.hardware;
+export const ListCommand = defineCommand({
+  name: "os:list",
+  summary: "List the kinds of hardware and the versions of obnizOS",
+  group: "obnizOS:",
+  options: { ...hardwareOption, ...tokenOption },
+  async run({ hardware, token }) {
     if (!hardware) {
-      hardware = DefaultParams.HARDWARE;
-      await listHardwares();
-    }
-    await listForHardware(hardware);
-  },
-} as const satisfies Command;
-
-async function listHardwares() {
-  console.log(`
+      console.log(`
 Available Hardwares on obnizCloud
 `);
-  const hardwares = await OS.hardwares();
-  for (const h of hardwares) {
-    console.log(`  ${h.hardware}`);
-  }
-}
-
-async function listForHardware(hardware: string) {
-  console.log(`
+      for (const h of await OS.hardwares(null, token)) {
+        console.log(`  ${h.hardware}`);
+      }
+      hardware = DefaultParams.HARDWARE;
+    }
+    console.log(`
 Versions for hardware=${chalk.green(hardware)}
 `);
-  const versions = await OS.list(hardware);
-  for (const v of versions) {
-    console.log(`  ${v.version}`);
-  }
-}
+    for (const v of await OS.list(hardware, null, token)) {
+      console.log(`  ${v.version}`);
+    }
+  },
+});

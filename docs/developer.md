@@ -1,14 +1,55 @@
-## 開発者向けDocs
+# 開発者向けの説明
 
-デバッグでの即時実行はnpmでなくnpxで以下のようにする
+## 準備
 
+Node.js 24 で開発します。動作の対象は 22.13 以降です。
+
+```shell
+git clone https://github.com/obniz/obniz-cli
+cd obniz-cli
+npm ci
 ```
-npx ts-node src/interactive_serial.ts os:create -r us -d "text"
-```
 
-環境変数
+| コマンド                           |                                                       |
+| ---------------------------------- | ----------------------------------------------------- |
+| `npm run build`                    | `dist` を作り直す                                     |
+| `node dist/cli.js os:list`         | ビルドしたものを動かす                                |
+| `npm test`                         | ビルドしてからテストをすべて実行する                  |
+| `npx vitest run test/wifi.test.ts` | テストを 1 ファイルだけ実行する（ビルドはされません） |
+| `npm run lint`                     | 書式、ESLint、型を確かめる                            |
+| `npm run format`                   | 書式と、ESLint で直せるものを直す                     |
+| `npm run codegen`                  | obniz Cloud の API の型を作り直す                     |
 
-APP_ID WebAppID
-APP_TOKEN WebAppToken
-API_HOST URL for api host
-OBNIZIO_HOST obnizIO host
+## 構成
+
+| 場所                 |                                                                   |
+| -------------------- | ----------------------------------------------------------------- |
+| `src/cli.ts`         | 実行の入り口。Node.js のバージョンを確かめ、終了コードを返す      |
+| `src/program.ts`     | コマンドラインの解釈とヘルプ                                      |
+| `src/command`        | コマンド。`defineCommand()` で定義し、`command/index.ts` に並べる |
+| `src/libs/obnizio`   | obniz Cloud の API とサインイン                                   |
+| `src/libs/os`        | obnizOS の書き込みと設定                                          |
+| `src/libs/generated` | `graphql` にある問い合わせから作られるファイル。直接は変えない    |
+| `src/index.ts`       | このパッケージを `import` するプログラムに公開するもの            |
+
+- コマンドの引数は zod で定義します。同じ定義が、コマンドラインと、`execute()` を呼ぶプログラムの両方で使われます。
+- 失敗は `CliError` で投げます。終了コードも一緒に指定します（`src/errors.ts`）。
+- USB 用のパッケージはネイティブコードを含み、入らない環境もあるので、`src/libs/usb.ts` から必要なときだけ読み込みます。
+
+## テスト
+
+テストは、ビルドした CLI を子プロセスとして動かします。デバイスも obniz Cloud も要りません。
+
+- `test/support/fake_device.mjs` は、シリアルポートにつながった ESP32 の代わりです。ブートローダーと obnizOS のコンソールのように答え、書き込まれた内容を記録します。
+- `test/support/fake_cloud.mjs` は、obniz Cloud の API の代わりです。
+- `test/terminal.test.ts` は端末の中で動かすために Python 3 を使います。
+
+書き込みやデバイスとのやり取りを変えたときは、実物のデバイスでも確かめてください。
+
+## 環境変数
+
+| 名前                  |                                          |
+| --------------------- | ---------------------------------------- |
+| `API_HOST`            | GraphQL API の URL                       |
+| `OBNIZIO_HOST`        | サインインに使う obniz Cloud の URL      |
+| `APP_ID`、`APP_TOKEN` | サインインに使う WebApp の ID とトークン |

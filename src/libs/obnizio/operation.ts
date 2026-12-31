@@ -1,11 +1,14 @@
-import { PromiseType } from "utility-types";
+import { CliError } from "../../errors.js";
 import { getClientSdk } from "./sdk.js";
+
+export type OperationEdge = Awaited<
+  ReturnType<(typeof Operation)["getList"]>
+>[number];
 
 export class Operation {
   public static async getList(token?: string) {
-    const sdk = getClientSdk(token);
-    const ret = await sdk.getOperations();
-    return ret.operations?.edges || [];
+    const { operations } = await getClientSdk(token).getOperations();
+    return operations?.edges ?? [];
   }
 
   public static async getByOperationName(token: string, name: string) {
@@ -14,31 +17,23 @@ export class Operation {
   }
 
   public static async checkPermission(token: string) {
-    try {
-      const sdk = getClientSdk(token);
-      const ret = await sdk.getTokenPermission();
-      const permission = ret.token?.facility || "none";
-      return permission === "full";
-    } catch (e) {
-      return false;
-    }
+    const permission = await getClientSdk(token).getTokenPermission();
+    return permission.token?.facility === "full";
   }
 
-  public static checkCanWriteFromCli(
-    operation: PromiseType<ReturnType<typeof Operation.getByOperationName>>,
-  ) {
-    if (!operation || !operation.node) {
-      throw new Error("operation not found");
+  public static checkCanWriteFromCli(operation: OperationEdge) {
+    if (!operation?.node) {
+      throw new CliError("operation not found");
     }
     if (operation.node.needLocationNote) {
-      throw new Error("Cannot use location note from obniz-cli");
+      throw new CliError("Cannot use location note from obniz-cli");
     }
     if (operation.node.needPicEvidence) {
-      throw new Error("Cannot use evidence picture from obniz-cli");
+      throw new CliError("Cannot use evidence picture from obniz-cli");
     }
     if (operation.node.completionLevel !== 0) {
-      throw new Error(
-        "obniz-cli only support operation criteria of completion for 'App and network settings are being written'. ",
+      throw new CliError(
+        "obniz-cli only support operation criteria of completion for 'App and network settings are being written'.",
       );
     }
   }
