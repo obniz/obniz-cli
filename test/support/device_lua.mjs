@@ -24,6 +24,28 @@ os = {
 }
 cloud = { pluginSend = function(text) js.send(toHex(text)) return 0 end }
 
+-- Only one scan at a time, and one socket for a port.
+local isScanning, port = false, nil
+ble = {
+  off = function() isScanning = false return 0 end,
+  scanStart = function()
+    if isScanning then return 15 end
+    isScanning = true
+    return 0
+  end,
+}
+net = {
+  tcp = { close = function() end },
+  udp = {
+    open = function(number)
+      if port == number then return nil, "bind failed" end
+      port = number
+      return 0
+    end,
+    close = function(id) if id == 0 then port = nil end end,
+  },
+}
+
 local messages = { [2] = "File not found", [19] = "Storage not mounted" }
 local function done(code) return code, messages[code] end
 local function failed(code) return nil, code, messages[code] end
@@ -125,13 +147,19 @@ export async function createDeviceLua({ firmware, files, space }) {
     return [...messages, ...last];
   };
 
-  const sendError = (isOk, message) =>
-    isOk ? [] : [{ plugin: { error: { message } } }];
+  /** `func` is the number of the command that has run the code. */
+  const sendError = (func) => (isOk, message) =>
+    isOk
+      ? []
+      : [
+          { plugin: { error: { message } } },
+          ...(func ? [failure(20, func, 1)] : []),
+        ];
 
   /** Runs the saved Lua. */
   const start = () => {
     const code = storage.get("PLUA");
-    return code ? run(code, "=plugin", sendError) : [];
+    return code ? run(code, "=plugin", sendError(4)) : [];
   };
   start();
 
@@ -142,7 +170,7 @@ export async function createDeviceLua({ firmware, files, space }) {
       run(
         Buffer.from("if on_online_loop then on_online_loop() end"),
         "=loop",
-        sendError,
+        sendError(),
       ),
     /** Whether the Lua lets the device send its next message. */
     mayLeave: () => lua.global.call("mayLeave")[0],
@@ -175,11 +203,11 @@ export async function createDeviceLua({ firmware, files, space }) {
           },
         ]);
       },
+      "Plugin Exec": (payload) => run(Buffer.from(payload), "e", sendError(3)),
       "Plugin Directive": () => {
         lua = next;
         void prepare().then((engine) => (next = engine));
-        const messages = start();
-        return messages.length ? [...messages, failure(20, 2, 1)] : [];
+        return start();
       },
     },
   };

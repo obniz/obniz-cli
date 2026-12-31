@@ -108,10 +108,11 @@ export async function startOnlineDevice({
   const servers = [];
   const lua = await createDeviceLua({ firmware, files, space });
   const all = { ...defaults, ...lua.answers, ...answers };
-  const listen = async (status, onConnection) => {
+  const listen = async (kind, onConnection) => {
     const sockets = new WebSocketServer({ noServer: true });
     const server = http.createServer();
     server.on("upgrade", (request, socket, head) => {
+      const status = refuse[kind];
       if (!status) {
         return sockets.handleUpgrade(request, socket, head, (client) =>
           onConnection(client, new URL(request.url, "http://localhost")),
@@ -126,7 +127,7 @@ export async function startOnlineDevice({
     return `ws://127.0.0.1:${server.address().port}`;
   };
 
-  const room = await listen(refuse.room, (client, { searchParams }) => {
+  const room = await listen("room", (client, { searchParams }) => {
     const send = (message) => client.send(JSON.stringify([message]));
     if (connections.some(({ isOpen }) => isOpen)) {
       const code = "NO_AVAILABLE_WS";
@@ -174,7 +175,7 @@ export async function startOnlineDevice({
     send({ ws: { ready: true, obniz: { hw: hardware, firmware } } });
   });
 
-  const url = await listen(refuse.cloud, (client, { pathname }) => {
+  const url = await listen("cloud", (client, { pathname }) => {
     client.send(JSON.stringify([{ ws: { redirect: room + pathname } }]));
   });
 

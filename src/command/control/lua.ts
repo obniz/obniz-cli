@@ -4,20 +4,21 @@ import readline from "node:readline";
 import { text } from "node:stream/consumers";
 import { chalkStderr } from "chalk";
 import type Obniz from "obniz";
-import { z } from "zod";
 import { CliError, ExitCode } from "../../errors.js";
 import { getLogger } from "../../libs/logger/index.js";
 import { control } from "../../libs/obnizio/control.js";
 import {
   evaluate,
+  listen,
   LUA_FILE,
+  runLua,
   startLua,
   stopLua,
 } from "../../libs/obnizio/lua.js";
 import { readFile, saveFile } from "../../libs/obnizio/device_files.js";
 import { PrepareToken } from "../common/prepare_token.js";
 import { defineCommand, option } from "../define.js";
-import { deviceArgument, tokenOption } from "../options.js";
+import { deviceArgument, existingFile, tokenOption } from "../options.js";
 import {
   GROUP,
   MAX_SECONDS,
@@ -26,6 +27,66 @@ import {
   useDevice,
 } from "./use_device.js";
 
+/** The time to connect comes on top of it. */
+const LONGEST = MAX_SECONDS - TIMEOUT;
+
+const luaFile = {
+  file: option({ flags: "<file>", help: "the Lua file" }, existingFile()),
+};
+
+export const LuaRunCommand = defineCommand({
+  name: "lua run",
+  summary: "Run a Lua file on a device without saving it",
+  description: `Runs a Lua file on a device without saving it, and shows what it prints until you press Ctrl+C. An error in the Lua also ends it.
+
+The Lua that is saved on the device stops meanwhile. Only its global variables are still there. In the end the device is reset, which turns all outputs off, and the saved Lua starts again.`,
+  group: GROUP,
+  options: {
+    ...deviceArgument,
+    ...luaFile,
+    duration: option(
+      {
+        flags: "--duration <seconds>",
+        help: "how long to run it (default: until Ctrl+C)",
+      },
+      number().positive().max(LONGEST).default(LONGEST),
+    ),
+    ...tokenOption,
+  },
+  async run({ file, duration, ...args }) {
+    const code = fs.readFileSync(file, "utf8");
+    let isRunning = false;
+    await useDevice({ ...args, seconds: duration }, async (obniz) => {
+      const end = Promise.withResolvers<void>();
+      // It can also come before somebody waits for it.
+      end.promise.catch(() => {});
+      setTimeout(end.resolve, duration * 1000);
+      // Nobody reads the output any more, as in "obniz lua run 1234-5678 main.lua | head -1".
+      process.stdout.once("error", () => end.resolve());
+      // The saved Lua has to start again in any case.
+      for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"]) {
+        process.once(signal, () =>
+          end.reject(new CliError("Canceled.", ExitCode.Canceled)),
+        );
+      }
+      isRunning = true;
+      getLogger().log(
+        `${file} runs on ${obniz.id} (${obniz.hw}, obnizOS ${obniz.firmware_ver}). Ctrl+C ends it.`,
+      );
+      await runLua(obniz, path.basename(file), code, {
+        show: (text) => console.log(text),
+        end: end.promise,
+      });
+    }).catch((error) => {
+      if (!isRunning || error.exitCode !== ExitCode.Offline) throw error;
+      throw new CliError(
+        `${error.message} ${file} may go on there. To end it: obniz device reboot ${args.id}`,
+        error.exitCode,
+      );
+    });
+  },
+});
+
 export const LuaWriteCommand = defineCommand({
   name: "lua write",
   summary: "Save a Lua file on a device and start it",
@@ -33,13 +94,10 @@ export const LuaWriteCommand = defineCommand({
   group: GROUP,
   options: {
     ...deviceArgument,
-    file: option({ flags: "<file>", help: "the Lua file" }, z.string()),
+    ...luaFile,
     ...tokenOption,
   },
   async run({ file, ...args }) {
-    if (!fs.existsSync(file)) {
-      throw new CliError(`${file} does not exist.`, ExitCode.Usage);
-    }
     const code = fs.readFileSync(file);
     await useDevice({ ...args, seconds: 60 }, async (obniz, fail) => {
       await stopLua(obniz);
@@ -99,9 +157,9 @@ The code has the same global variables as the Lua that is saved on the device. I
 });
 
 async function runOnce(obniz: Obniz, code: string, seconds: number) {
-  listen(obniz, (show) => show());
+  showMessages(obniz, (show) => show());
   const { printed, result, error } = await evaluate(obniz, code, seconds);
-  if (printed) console.log(printed);
+  process.stdout.write(printed);
   if (error) throw new CliError(error);
   if (result) console.log(result);
 }
@@ -129,7 +187,7 @@ async function talk(
     input.prompt();
   };
   // Above the line in which the user is typing.
-  listen(obniz, (show) => {
+  showMessages(obniz, (show) => {
     if (isWaiting) {
       readline.cursorTo(process.stderr, 0);
       readline.clearLine(process.stderr, 0);
@@ -145,7 +203,7 @@ async function talk(
     if (code.trim()) {
       try {
         const answer = await evaluate(obniz, code, seconds);
-        if (answer.printed) console.log(answer.printed);
+        process.stdout.write(answer.printed);
         if (answer.result) console.log(answer.result);
         if (answer.error && !answer.isIncomplete) showError(answer.error);
         if (!answer.isIncomplete) code = "";
@@ -164,17 +222,15 @@ const showError = (message: string) =>
   console.error(chalkStderr.red(`error: ${message}`));
 
 /** Shows what the Lua on the device sends by itself: with cloud.pluginSend(), and its errors. */
-function listen(obniz: Obniz, around: (show: () => void) => void) {
-  // A function that is called again and again would report the same error each time.
+function showMessages(obniz: Obniz, around: (show: () => void) => void) {
   let last = "";
-  const report = ({ message }: { message: string }) => {
-    if (message === last) return;
-    last = message;
-    around(() => showError(message));
-  };
-  obniz.onerror = (_, error) => report(error);
-  if (!obniz.plugin) return;
-  obniz.plugin.onError = report;
-  obniz.plugin.onreceive = (data, string) =>
-    around(() => console.log(string ?? Buffer.from(data).toString("hex")));
+  listen(obniz, {
+    onData: (text) => around(() => console.log(text)),
+    onError(message) {
+      // A function that is called again and again would report the same error each time.
+      if (message === last) return;
+      last = message;
+      around(() => showError(message));
+    },
+  });
 }

@@ -4,6 +4,7 @@ import { describe, expect, test } from "vitest";
 import {
   onlineDevice as anyDevice,
   runCli,
+  startCli,
   temporaryDir,
 } from "./support/cli.js";
 import { TOKEN } from "./support/fake_cloud.mjs";
@@ -162,6 +163,179 @@ describe.concurrent("lua repl with a pipe", () => {
   });
 });
 
+describe.concurrent("lua run", () => {
+  const SAVED = `starts = (starts or 0) + 1
+    function on_online_loop() loops = (loops or 0) + 1 end
+    function on_command() end`;
+
+  const start = async (
+    code: string,
+    { args = [], ...options }: Options & { args?: string[] } = {},
+    terminal = false,
+  ) => {
+    const online = await onlineDevice({ files: { PLUA: SAVED }, ...options });
+    const home = folderWith({ "src/main.lua": code });
+    const command = ["lua", "run", ID, path.join("src", "main.lua"), ...args];
+    return { ...startCli(command, { online, env, home, terminal }), online };
+  };
+  const run = async (code: string, options?: Options & { args?: string[] }) => {
+    const args = ["--duration", "1"];
+    const { finished, online } = await start(code, { args, ...options });
+    return { ...(await finished), online };
+  };
+  /** The value of this Lua after everything. */
+  const ask = async (online: Online, input: string) =>
+    (await runCli(["lua", "repl", ID], { online, env, input })).stdout;
+  const names = (online: Online) =>
+    online.connections[0].received.map(([name]) => name);
+
+  test("shows what the file and its loop print", async () => {
+    const { child, waitFor, finished, online } = await start(`
+      print("start", loops > 0, on_command)
+      count = 0
+      function on_online_loop()
+        count = count + 1
+        if count == 5 then os.log("日本語") end
+        if count == 30 then print(count) cloud.pluginSend("sent") end
+        if count > 30 then print("more") end
+      end
+      loops = nil
+      return count, { 1 }`);
+    await waitFor(/^more$/m);
+    child.stdout?.destroy();
+    const { code, stdout, stderr } = await finished;
+    expect(stdout).toMatch(
+      /^start\ttrue\tnil\n0\t{ 1 }\n(日本語\nsent\n30|sent\n日本語\n30)\n(more\n)+$/,
+    );
+    expect(stderr).toBe(
+      `${path.join("src", "main.lua")} runs on ${ID} (iekilo1, obnizOS 8.0.0-beta.9). Ctrl+C ends it.\n`,
+    );
+    expect(code).toBe(0);
+    // Everything is turned off before and after it, and nothing of it is left.
+    const received = names(online);
+    expect(received.slice(0, 3)).toEqual([
+      "Plugin CallRequest",
+      "System Reset",
+      "Plugin Exec",
+    ]);
+    expect(received.slice(-2)).toEqual(["System Reset", "Plugin Directive"]);
+    expect(await ask(online, "count, starts, loops > 0")).toBe(
+      "nil\t1\ttrue\n",
+    );
+    expect(online.storage.get("PLUA")?.toString()).toBe(SAVED);
+  });
+
+  test.each([
+    ["x = 1\ny = = 2", "", "main.lua:2: unexpected symbol near '='"],
+    ["print(1)\nnothing()", "1\n", "main.lua:2: attempt to call a nil value"],
+    ["error({ code = 5 })", "", "{ code = 5 }"],
+    [
+      "print(1)\nfunction on_online_loop()\n  nothing.here = 1\nend",
+      "1\n",
+      "main.lua:3: attempt to index a nil value (global 'nothing')",
+    ],
+  ])("%j ends with an error", async (lua, output, message) => {
+    const { code, stdout, stderr, online } = await run(lua, { args: [] });
+    expect(stderr.split("\n").slice(1)).toEqual([
+      expect.stringContaining(`error: ${message}`),
+      "",
+    ]);
+    expect([stdout, code]).toEqual([output, 1]);
+    expect(await ask(online, "starts")).toBe("1\n");
+  });
+
+  test("can use what the saved Lua uses", async () => {
+    const code = "return ble.scanStart(print), net.udp.open(5000)";
+    const { stdout, online } = await run(code, {
+      files: { PLUA: `scan, port = ${code.slice(7)}` },
+    });
+    expect(stdout).toBe("0\t0\n");
+    expect(await ask(online, "scan, port")).toBe("0\t0\n");
+  });
+
+  test("a loop that prints all the time", async () => {
+    const { child, waitFor, finished } = await start(`
+      function on_online_loop() for i = 1, 1000 do print(i) end end`);
+    await waitFor(/\n499\n500\n\.\.\.\n1\n2\n/);
+    child.stdout?.destroy();
+    const { stdout } = await finished;
+    expect(stdout).toContain("\n499\n500\n...\n1\n2\n");
+    expect(stdout.length).toBeLessThan(10000);
+
+    const long = await run(`print(("x"):rep(9000)) print("next") print("no")`);
+    expect(long.stdout).toBe(`${"x".repeat(9000)}\n...\n`);
+  });
+
+  test("Ctrl+C", async () => {
+    const lua = "function on_online_loop() print('loop') end";
+    const { press, waitFor, finished, online } = await start(lua, {}, true);
+    await waitFor(/loop/);
+    press("\u0003");
+    const { code, stdout } = await finished;
+    expect(stdout).toContain("Canceled.");
+    expect(code).toBe(130);
+    expect(await ask(online, "starts")).toBe("1\n");
+  });
+
+  test.skipIf(process.platform === "win32")("a signal", async () => {
+    const lua = "function on_online_loop() print('loop') end";
+    const { child, waitFor, finished, online } = await start(lua);
+    await waitFor(/loop/);
+    child.kill("SIGTERM");
+    expect((await finished).code).toBe(130);
+    expect(await ask(online, "starts")).toBe("1\n");
+  });
+
+  test("nobody reads the output any more", async () => {
+    const lua = "function on_online_loop() print('loop') end";
+    const { child, waitFor, finished, online } = await start(lua);
+    await waitFor(/loop/);
+    child.stdout?.destroy();
+    expect((await finished).code).toBe(0);
+    expect(await ask(online, "starts")).toBe("1\n");
+  });
+
+  test("Lua that does not return", async () => {
+    let isBusy = false;
+    const answer = (result: object) => (isBusy ? undefined : result);
+    const online = {
+      args: ["--duration", "3.5"],
+      answers: {
+        "Plugin Exec": () => {
+          isBusy = true;
+        },
+        "Plugin CallRequest": (payload: number[]) => {
+          const id = Buffer.from(payload).readUInt32BE(0);
+          return answer({ plugin: { call_response: { id, status: 0 } } });
+        },
+        "System PingPong": () => undefined,
+      },
+    };
+    const { code, stderr } = await run("while true do end", online);
+    expect(stderr).toContain(`main.lua holds up ${ID}, so what it prints`);
+    expect(stderr).toContain(`error: main.lua still holds up ${ID}.`);
+    expect(code).toBe(6);
+  });
+
+  test("the connection is lost", async () => {
+    const { finished, waitFor, online } = await start("print(1)");
+    await waitFor(/1\n/);
+    online.connections[0].client.terminate();
+    const { code, stderr } = await finished;
+    expect(stderr).toContain(
+      `The connection to ${ID} was lost. ${path.join("src", "main.lua")} may go on there. To end it: obniz device reboot ${ID}\n`,
+    );
+    expect(code).toBe(5);
+  });
+
+  test("an old obnizOS", async () => {
+    const { code, stderr, online } = await run("1", { firmware: "7.0.0" });
+    expect(stderr).toContain("has obnizOS 7.0.0. This needs 7.1 or later.\n");
+    expect(code).toBe(1);
+    expect(names(online)).toEqual([]);
+  });
+});
+
 describe.concurrent("lua write", () => {
   const write = async (code: string | Buffer, options: Options = {}) => {
     const online = await onlineDevice(options);
@@ -270,7 +444,7 @@ describe.concurrent("lua write", () => {
     const online = await onlineDevice();
     const command = ["lua", "write", ID, "missing.lua"];
     const { code, stderr } = await runCli(command, { online, env });
-    expect(stderr).toBe("error: missing.lua does not exist.\n");
+    expect(stderr).toBe("error: <file>: missing.lua does not exist\n");
     expect(code).toBe(2);
     expect(online.connections).toEqual([]);
   });
@@ -283,6 +457,21 @@ describe.concurrent("the files of a device", () => {
     "DATA.TXT": "日本",
     "ALL.BIN": Array.from({ length: 256 }, (_, i) => i),
   };
+
+  test("storage list", async () => {
+    const online = await onlineDevice({ files: FILES, space: 40960 });
+    const list = async (...args: string[]) =>
+      await runCli(["storage", "list", ID, ...args], { online, env });
+    const { code, stdout, stderr } = await list();
+    expect([stdout, stderr, code]).toEqual([
+      "NAME      BYTES\nPLUA      5\nKVS       4\nDATA.TXT  6\nALL.BIN   256\n",
+      "24576 of 40960 bytes are free.\n",
+      0,
+    ]);
+    const json = JSON.parse((await list("--json")).stdout);
+    expect(json).toMatchObject({ id: ID, total: 40960, free: 24576 });
+    expect(json.files[2]).toEqual({ name: "DATA.TXT", size: 6 });
+  });
 
   test("storage pull copies all of them", async () => {
     const online = await onlineDevice({ files: FILES });
@@ -503,7 +692,7 @@ kept       KVS
     expect(online.storage.size).toBe(0);
   });
 
-  test.each(["pull x", "push . --yes", "format --yes"])(
+  test.each(["list", "pull x", "push . --yes", "format --yes"])(
     "storage %s with a device that cannot do it",
     async (args) => {
       const [verb, ...rest] = args.split(" ");

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import { z } from "zod";
 import { DefaultParams } from "../defaults.js";
 import { option } from "./define.js";
@@ -9,6 +10,11 @@ export const obnizId = z
   .string()
   .regex(/^\d{4}-?\d{4}$/, "must look like 1234-5678")
   .transform((id) => id.replace(/^(\d{4})-?/, "$1-"));
+
+export const existingFile = () =>
+  z.string().refine((file) => fs.existsSync(file), {
+    error: ({ input }) => `${input} does not exist`,
+  });
 
 /** The values of a repeatable option as one object. */
 export const pairs = () =>

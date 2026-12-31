@@ -1,15 +1,13 @@
 import { Console } from "node:console";
-import fs from "node:fs";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import type Obniz from "obniz";
-import { z } from "zod";
 import { CliError, ExitCode } from "../../errors.js";
 import { getLogger } from "../../libs/logger/index.js";
 import { control } from "../../libs/obnizio/control.js";
 import { PrepareToken } from "../common/prepare_token.js";
 import { defineCommand, jsonOption, option, printJson } from "../define.js";
-import { deviceArgument, tokenOption } from "../options.js";
+import { deviceArgument, existingFile, tokenOption } from "../options.js";
 import { GROUP, MAX_SECONDS, number } from "./use_device.js";
 
 export const RunCommand = defineCommand({
@@ -28,7 +26,7 @@ What the function returns is printed. When it has finished, the device is reset,
     ...deviceArgument,
     file: option(
       { flags: "<file>", help: "JavaScript file that exports a function" },
-      z.string(),
+      existingFile(),
     ),
     timeout: option(
       {
@@ -68,9 +66,6 @@ What the function returns is printed. When it has finished, the device is reset,
 });
 
 async function load(file: string): Promise<(obniz: Obniz) => unknown> {
-  if (!fs.existsSync(file)) {
-    throw new CliError(`${file} does not exist.`, ExitCode.Usage);
-  }
   const module = await import(pathToFileURL(path.resolve(file)).href).catch(
     crash,
   );

@@ -5,7 +5,11 @@ import { AppUninstallCommand } from "./app/uninstall.js";
 import { BleScanCommand } from "./control/ble.js";
 import { DisplayClearCommand, DisplayPrintCommand } from "./control/display.js";
 import { I2cReadCommand, I2cWriteCommand } from "./control/i2c.js";
-import { LuaReplCommand, LuaWriteCommand } from "./control/lua.js";
+import {
+  LuaReplCommand,
+  LuaRunCommand,
+  LuaWriteCommand,
+} from "./control/lua.js";
 import {
   AdReadCommand,
   IoReadCommand,
@@ -15,6 +19,7 @@ import {
 import { RunCommand } from "./control/run.js";
 import {
   StorageFormatCommand,
+  StorageListCommand,
   StoragePullCommand,
   StoragePushCommand,
 } from "./control/storage.js";
@@ -23,6 +28,7 @@ import type { Command } from "./define.js";
 import { DeviceGetCommand } from "./device/get.js";
 import { DeviceListCommand } from "./device/list.js";
 import { DeviceOtaCommand } from "./device/ota.js";
+import { DeviceRebootCommand } from "./device/reboot.js";
 import { DeviceRegisterCommand } from "./device/register.js";
 import { DeviceUpdateCommand } from "./device/update.js";
 import { DeviceWatchCommand } from "./device/watch.js";
@@ -51,6 +57,7 @@ export const commands: Command[] = [
   DeviceRegisterCommand,
   DeviceUpdateCommand,
   DeviceOtaCommand,
+  DeviceRebootCommand,
   RunCommand,
   IoReadCommand,
   IoWriteCommand,
@@ -63,8 +70,10 @@ export const commands: Command[] = [
   DisplayPrintCommand,
   DisplayClearCommand,
   BleScanCommand,
+  LuaRunCommand,
   LuaWriteCommand,
   LuaReplCommand,
+  StorageListCommand,
   StoragePullCommand,
   StoragePushCommand,
   StorageFormatCommand,
