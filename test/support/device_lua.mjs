@@ -183,11 +183,15 @@ export async function createDeviceLua({ firmware, files, space }) {
         storage.set(name.toUpperCase(), content.subarray(0, 0));
         return failure(17, 0, space ? 28 : 19);
       },
-      "Storage Read": ([, ...name]) => {
-        const content = storage.get(Buffer.from(name).toString().toUpperCase());
-        return content
-          ? { storage: { read: [...content] } }
-          : failure(17, 1, space ? 2 : 19);
+      "Storage Read": ([, ...bytes]) => {
+        const name = Buffer.from(bytes).toString().toUpperCase();
+        // Before version 8, obnizOS needs a zero at the end, and does not answer when it finds no file.
+        const isOld = Number.parseInt(firmware) < 8;
+        const content = storage.get(isOld ? name.replace(/\0$/, "") : name);
+        if (content && isOld === name.endsWith("\0")) {
+          return { storage: { read: [...content] } };
+        }
+        return isOld ? undefined : failure(17, 1, space ? 2 : 19);
       },
       "Plugin CallRequest": (payload) => {
         const bytes = Buffer.from(payload);

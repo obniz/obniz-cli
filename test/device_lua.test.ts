@@ -362,6 +362,13 @@ describe.concurrent("lua write", () => {
     expect(online.connections[0].resets).toBe(false);
   });
 
+  test.each(["7.0.0", "7.1.0"])("with obnizOS %s", async (firmware) => {
+    const { stdout, stderr, online } = await write("x = 1", { firmware });
+    expect(stderr).toBe("");
+    expect(stdout).toBe(`${FILE} is saved on ${ID} and runs.\n`);
+    expect(online.storage.get("PLUA")?.toString()).toBe("x = 1");
+  });
+
   test("takes the place of the one before", async () => {
     const files = { PLUA: "old = true", "DATA.TXT": "stays" };
     const { online } = await write("new = true", { files });

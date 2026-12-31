@@ -30,7 +30,9 @@ function storageOf(obniz: Obniz) {
 }
 
 export async function readFile(obniz: Obniz, name: string): Promise<Buffer> {
-  return Buffer.from(await storageOf(obniz).readWait(name));
+  // Before version 8, obnizOS does not find the file without a zero at the end, and does not answer.
+  const end = Number.parseInt(obniz.firmware_ver ?? "") < 8 ? "\0" : "";
+  return Buffer.from(await storageOf(obniz).readWait(name + end));
 }
 
 export async function saveFile(
