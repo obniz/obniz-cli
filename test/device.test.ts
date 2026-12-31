@@ -67,9 +67,9 @@ describe.concurrent("os:flash", () => {
     });
   });
 
-  test("puts the bootloader of an esp32c3 at the start of the flash", async () => {
+  test("puts the bootloader where the chip needs it", async () => {
     const { code, device } = await runCli(
-      ["os:flash", "-p", PORT, "-h", "esp32c3", "-v", "7.0.0"],
+      ["os:flash", "-p", PORT, "-h", "blewifi_gw2", "-v", "7.0.0"],
       { cloud: await fakeCloud(), device: { chip: "esp32c3" } },
     );
     expect(code).toBe(0);

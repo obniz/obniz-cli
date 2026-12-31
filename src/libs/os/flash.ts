@@ -72,7 +72,7 @@ export async function flash(
       const partitions = [
         {
           name: "bootloader",
-          address: os.hardware === "esp32c3" ? 0x0000 : 0x1000,
+          address: loader.chip.BOOTLOADER_FLASH_OFFSET,
           data: bootloader,
           step: "FLASH_BOOTLOADER",
         },
