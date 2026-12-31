@@ -140,8 +140,18 @@ export async function startOnlineDevice({
       received: [],
     };
     connections.push(connection);
-    client.on("close", () => (connection.isOpen = false));
-    client.on("message", (data, isBinary) => {
+    // Everything but the answer to a ping goes through the Lua.
+    const sendAll = (messages) => {
+      for (const message of messages) {
+        if (message.system?.pong || lua.mayLeave()) send(message);
+      }
+    };
+    const timer = setInterval(() => sendAll(lua.loop()), 10);
+    client.on("close", () => {
+      connection.isOpen = false;
+      clearInterval(timer);
+    });
+    const receive = (data, isBinary) => {
       if (!isBinary) {
         for (const { ws } of JSON.parse(data)) {
           connection.resets = ws.reset_obniz_on_ws_disconnection;
@@ -153,8 +163,12 @@ export async function startOnlineDevice({
           connection.received.push([name, ...payload]);
         }
         const answer = all[name]?.(payload, connection);
-        if (answer) [answer].flat().forEach(send);
+        if (answer) sendAll([answer].flat());
       }
+    };
+    // As through a network: what is still on its way when the connection ends never arrives.
+    client.on("message", (...message) => {
+      setTimeout(() => connection.isOpen && receive(...message), 20);
     });
     send({ ws: { ready: true, obniz: { hw: hardware, firmware } } });
   });

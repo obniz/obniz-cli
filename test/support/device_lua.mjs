@@ -53,6 +53,8 @@ function call(hex, name)
   local isText = type(result) == "string" or type(result) == "number"
   return ok, isText and toHex(tostring(result)) or ""
 end
+
+function mayLeave() return not on_upstream or on_upstream(0, 0, "") ~= 0 end
 `;
 
 /** What a device answers to a command that has failed. */
@@ -106,14 +108,14 @@ export async function createDeviceLua({ firmware, files, space }) {
       messages.push({ plugin: { receive: [...Buffer.from(hex, "hex")] } });
     },
   };
-  const start = async () => {
+  const prepare = async () => {
     const engine = await factory.createEngine();
     engine.global.set("js", js);
     engine.doStringSync(FUNCTIONS);
     return engine;
   };
   // A new one is ready before it is needed: the answers cannot wait.
-  let [lua, next] = await Promise.all([start(), start()]);
+  let [lua, next] = await Promise.all([prepare(), prepare()]);
 
   /** Runs code and returns what the device sends meanwhile. */
   const run = (code, name, answer) => {
@@ -123,8 +125,27 @@ export async function createDeviceLua({ firmware, files, space }) {
     return [...messages, ...last];
   };
 
+  const sendError = (isOk, message) =>
+    isOk ? [] : [{ plugin: { error: { message } } }];
+
+  /** Runs the saved Lua. */
+  const start = () => {
+    const code = storage.get("PLUA");
+    return code ? run(code, "=plugin", sendError) : [];
+  };
+  start();
+
   return {
     storage,
+    /** What obnizOS does all the time while it is online. Returns what the device sends then. */
+    loop: () =>
+      run(
+        Buffer.from("if on_online_loop then on_online_loop() end"),
+        "=loop",
+        sendError,
+      ),
+    /** Whether the Lua lets the device send its next message. */
+    mayLeave: () => lua.global.call("mayLeave")[0],
     answers: {
       "Storage Save": ([length, ...payload]) => {
         const name = Buffer.from(payload.slice(0, length)).toString();
@@ -156,12 +177,9 @@ export async function createDeviceLua({ firmware, files, space }) {
       },
       "Plugin Directive": () => {
         lua = next;
-        void start().then((engine) => (next = engine));
-        const code = storage.get("PLUA");
-        if (!code) return;
-        return run(code, "=plugin", (isOk, message) =>
-          isOk ? [] : [{ plugin: { error: { message } } }, failure(20, 2, 1)],
-        );
+        void prepare().then((engine) => (next = engine));
+        const messages = start();
+        return messages.length ? [...messages, failure(20, 2, 1)] : [];
       },
     },
   };

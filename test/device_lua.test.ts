@@ -209,22 +209,29 @@ describe.concurrent("lua write", () => {
   });
 
   test("an error in a function that obnizOS calls later", async () => {
-    const online = await onlineDevice({
-      answers: {
-        "Plugin Directive": (_, { client }) => {
-          const message = `[string "-- "main" ]: x..."]:7: attempt to index a nil value`;
-          const error = JSON.stringify([{ plugin: { error: { message } } }]);
-          setTimeout(() => client.send(error), 300);
-        },
-      },
-    });
-    const home = folderWith({ "main.lua": "function on_online_loop() end" });
-    const command = ["lua", "write", ID, "main.lua"];
-    const { code, stderr } = await runCli(command, { online, env, home });
+    const { code, stderr } = await write(
+      "\nfunction on_online_loop()\n  nothing.here = 1\nend",
+    );
     expect(stderr).toBe(
-      "error: main.lua is saved, but it does not run. main.lua:7: attempt to index a nil value\n",
+      "error: main.lua is saved, but it does not run. main.lua:3: attempt to index a nil value (global 'nothing')\n",
     );
     expect(code).toBe(1);
+  });
+
+  test.each([
+    ["whose loop fails", "function on_online_loop() nothing.here = 1 end"],
+    ["that holds back answers", "function on_upstream() return 0 end"],
+  ])("takes the place of Lua %s", async (_, PLUA) => {
+    const code = "count = 0\nfunction on_online_loop() count = count + 1 end";
+    const { online, ...result } = await write(code, { files: { PLUA } });
+    expect(result).toMatchObject({ code: 0, stderr: "" });
+    const input = "return count > 5";
+    const { stdout } = await runCli(["lua", "repl", ID], {
+      online,
+      env,
+      input,
+    });
+    expect(stdout).toBe("true\n");
   });
 
   test("--json", async () => {
@@ -409,6 +416,10 @@ kept       KVS
     const input = "return started";
     const lua = await runCli(["lua", "repl", ID], { online, env, input });
     expect(lua.stdout).toBe("1\n");
+
+    const loop = "function on_online_loop() nothing.here = 1 end";
+    const repaired = await push(files, { files: { PLUA: loop } });
+    expect(repaired).toMatchObject({ code: 0, stderr: "" });
 
     const broken = await push({ PLUA: "x = = 1" });
     expect(broken.stderr).toBe(

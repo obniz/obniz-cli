@@ -14,13 +14,13 @@ export async function callLua(
   code: string,
   seconds = 30,
 ): Promise<string> {
-  if (!obniz.plugin || Number.parseFloat(obniz.firmware_ver ?? "") < 7.1) {
+  if (!canCall(obniz)) {
     throw new CliError(
       `${obniz.id} (${obniz.hw}) has obnizOS ${obniz.firmware_ver}. This needs 7.1 or later.`,
     );
   }
   try {
-    return await obniz.plugin.callWait(code, seconds * 1000);
+    return await obniz.plugin!.callWait(code, seconds * 1000);
   } catch (error) {
     if (!/timed out$/.test((error as Error).message)) throw error;
     throw new CliError(
@@ -28,6 +28,20 @@ export async function callLua(
       ExitCode.Timeout,
     );
   }
+}
+
+const canCall = ({ plugin, firmware_ver }: Obniz) =>
+  plugin && Number.parseFloat(firmware_ver ?? "") >= 7.1;
+
+/**
+ * Stops what the Lua on the device does by itself. Otherwise its errors would look like those of the
+ * Lua that takes its place, and its on_upstream() can hold back what the device answers.
+ */
+export async function stopLua(obniz: Obniz): Promise<void> {
+  // Older versions do not send these errors.
+  if (!canCall(obniz)) return;
+  // It is replaced anyway, for example when it has no memory left for this.
+  await callLua(obniz, "on_online_loop, on_upstream = nil").catch(() => {});
 }
 
 /** Starts the saved Lua again, and fails when it does not run. `file` is where it comes from. */

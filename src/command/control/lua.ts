@@ -8,7 +8,12 @@ import { z } from "zod";
 import { CliError, ExitCode } from "../../errors.js";
 import { getLogger } from "../../libs/logger/index.js";
 import { control } from "../../libs/obnizio/control.js";
-import { evaluate, LUA_FILE, startLua } from "../../libs/obnizio/lua.js";
+import {
+  evaluate,
+  LUA_FILE,
+  startLua,
+  stopLua,
+} from "../../libs/obnizio/lua.js";
 import { readFile, saveFile } from "../../libs/obnizio/device_files.js";
 import { PrepareToken } from "../common/prepare_token.js";
 import { defineCommand, option } from "../define.js";
@@ -37,6 +42,7 @@ export const LuaWriteCommand = defineCommand({
     }
     const code = fs.readFileSync(file);
     await useDevice({ ...args, seconds: 60 }, async (obniz, fail) => {
+      await stopLua(obniz);
       await saveFile(obniz, LUA_FILE, code);
       // Before version 8, obnizOS does not report every failure.
       if (!code.equals(await readFile(obniz, LUA_FILE))) {

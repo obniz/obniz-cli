@@ -13,7 +13,7 @@ import {
   spaceFor,
   TRANSFER,
 } from "../../libs/obnizio/device_files.js";
-import { LUA_FILE, startLua } from "../../libs/obnizio/lua.js";
+import { LUA_FILE, startLua, stopLua } from "../../libs/obnizio/lua.js";
 import { printTable } from "../common/table.js";
 import { defineCommand, option } from "../define.js";
 import { deviceArgument, tokenOption } from "../options.js";
@@ -122,8 +122,10 @@ The device has no folders, and names such as DATA_01.CSV: 8 characters, a dot an
           const isSame =
             sizes.get(name) === content.length &&
             content.equals(await readFile(obniz, name));
-          if (!isSame) await saveFile(obniz, name, content);
           (isSame ? unchanged : written).push(name);
+          if (isSame) continue;
+          if (name === LUA_FILE) await stopLua(obniz);
+          await saveFile(obniz, name, content);
         }
         if (written.includes(LUA_FILE)) await startLua(obniz, LUA_FILE, fail);
         return {
