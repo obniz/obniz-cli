@@ -458,6 +458,16 @@ kept       KVS
     expect(online.storage.get("A.TXT")?.toString()).toBe("old");
   });
 
+  test("storage push makes space first", async () => {
+    const small = "1";
+    const large = Buffer.alloc(8192);
+    const { code, stdout } = await push(
+      { "A.BIN": large, "B.BIN": small },
+      { files: { "A.BIN": small, "B.BIN": [...large] }, space: 12288 },
+    );
+    expect([stdout, code]).toEqual(["written  A.BIN\nwritten  B.BIN\n", 0]);
+  });
+
   test("storage push without a folder", async () => {
     const online = await onlineDevice();
     const command = ["storage", "push", ID, "missing", "--yes"];

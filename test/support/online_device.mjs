@@ -41,17 +41,34 @@ const defaults = {
     },
   }),
   "Ble 43": bluetooth,
+  "Ble Scan": () => ({
+    ble: {
+      scan_result: {
+        address: "010203040506",
+        address_type: "random",
+        ble_event_type: "connectable_advertisemnt",
+        rssi: -60,
+        adv_data: BEACON,
+        scan_resp: [],
+      },
+    },
+  }),
 };
 
-/** The Bluetooth controller: it accepts every command, and finds one beacon when it scans. */
+/** What the only Bluetooth device around sends: its name. */
+const BEACON = [0x0d, 0x09, ...Buffer.from("ビーコン")];
+
+/**
+ * The Bluetooth controller of obnizOS 3 to 7: it accepts every command, and finds one beacon when it
+ * scans. For obnizOS 8, "Ble Scan" is enough.
+ */
 function bluetooth([, low, high, , enable]) {
   const event = (...data) => ({ ble: { hci: { read: { data } } } });
   const done = event(4, 0x0e, 12, 1, low, high, 0, ...Array(8).fill(9));
   const startsScan = low === 0x0c && high === 0x20 && enable;
   if (!startsScan) return done;
-  const name = [0, 0x09, ...Buffer.from("ビーコン")];
-  name[0] = name.length - 1;
-  const report = [0x02, 1, 0, 1, 6, 5, 4, 3, 2, 1, name.length, ...name, 196];
+  const address = [6, 5, 4, 3, 2, 1];
+  const report = [0x02, 1, 0, 1, ...address, BEACON.length, ...BEACON, 196];
   return [done, event(4, 0x3e, report.length, ...report)];
 }
 

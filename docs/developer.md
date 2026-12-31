@@ -42,7 +42,7 @@ npm ci
 - デバイスの操作は、すべて `src/libs/obnizio/control.ts` の `control()` を通して行います。obniz.js は、閉じる直前の命令を捨て、接続できなかった理由を返さず、時間の制限なしに待つことがあるので、そこで補っています。
 - `run` は終了時にデバイスをリセットし、ほかの操作は状態を残します。リセットするかどうかはデバイスごとに obniz Cloud が覚えているので、接続のたびに必ず指定します。
 - コマンドを変えたら `skills/obniz/SKILL.md` も合わせます。
-- obnizOS 8 の Bluetooth LE には obniz.js 5 が必要です。正式版が出て上げるときは、`src/command/control/ble.ts` の確認と、README と Skill の「3 から 7 まで」を外します。
+- obniz.js は 5 のベータ版を使っています。ベータ版の間は動作が変わることがあるので、バージョンを固定しています。正式版が出たら `^5.0.0` にします。
 - `serialport` はネイティブコードを含み、入らない環境もあるので、`src/libs/usb.ts` から必要なときだけ読み込みます。
 - 書き込みには Espressif 公式の `esptool-js` を使います。ブラウザ用なので、`src/libs/os/serial/web_serial_port.ts` が `serialport` をブラウザのシリアルポートの形にして渡します。
 
@@ -53,6 +53,7 @@ npm ci
 - `test/support/fake_device.mjs` は、シリアルポートにつながった ESP32 の代わりです。ブートローダーと obnizOS のコンソールのように答え、書き込まれた内容を記録します。
 - `test/support/fake_cloud.mjs` は、obniz Cloud の API の代わりです。
 - `test/support/online_device.mjs` は、obniz.js の接続先と、そこにつながったデバイスの代わりです。届いた命令を記録します。
+- `test/support/device_lua.mjs` は、そのデバイスの Lua と、保存領域のファイルです。Lua は `wasmoon` が動かす本物の Lua 5.4 で、obnizOS の関数はテストに必要なものだけがあります。
 - `test/terminal.test.ts` は端末の中で動かすために Python 3 を使います。
 
 書き込みやデバイスとのやり取りを変えたときは、実物のデバイスでも確かめてください。

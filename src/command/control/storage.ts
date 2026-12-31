@@ -115,7 +115,12 @@ The device has no folders, and names such as DATA_01.CSV: 8 characters, a dot an
         await deleteFiles(obniz, deleted);
         const written: string[] = [];
         const unchanged: string[] = [];
-        for (const [name, content] of wanted) {
+        // Those that become smaller are first: they make space for the others.
+        const growth = ([name, { length }]: [string, Buffer]) =>
+          spaceFor(length) - spaceFor(sizes.get(name) ?? 0);
+        for (const [name, content] of [...wanted].sort(
+          (a, b) => growth(a) - growth(b),
+        )) {
           const isSame =
             sizes.get(name) === content.length &&
             content.equals(await readFile(obniz, name));
@@ -123,7 +128,14 @@ The device has no folders, and names such as DATA_01.CSV: 8 characters, a dot an
           (isSame ? unchanged : written).push(name);
         }
         if (written.includes(LUA_FILE)) await startLua(obniz, LUA_FILE, fail);
-        return { id: args.id, folder, written, deleted, unchanged, kept };
+        return {
+          id: args.id,
+          folder,
+          written: written.sort(),
+          deleted,
+          unchanged: unchanged.sort(),
+          kept,
+        };
       },
     );
   },
