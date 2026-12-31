@@ -30,14 +30,18 @@ export default class OS {
 
   public static async latestPublic(hardware: string) {
     const versions = await this.list(hardware, "public");
-    const latest = versions.find((v) => !semver.prerelease(v.version));
+    // They are not always in order. This leaves out the betas.
+    const latest = semver.maxSatisfying(
+      versions.map(({ version }) => version),
+      "*",
+    );
     if (!latest) {
       throw new CliError(
-        `No obnizOS was found for the hardware ${hardware}. 'obniz-cli os:list' shows what is available.`,
+        `No obnizOS was found for the hardware ${hardware}. 'obniz os list' shows what is available.`,
         ExitCode.NotFound,
       );
     }
-    return latest.version;
+    return latest;
   }
 
   public static async os(hardware: string, version: string, token?: string) {
@@ -45,7 +49,7 @@ export default class OS {
     const found = versions.find((v) => v.version === version);
     if (!found) {
       throw new CliError(
-        `obnizOS ${version} was not found for the hardware ${hardware}. 'obniz-cli os:list -h ${hardware}' shows what is available.`,
+        `obnizOS ${version} was not found for the hardware ${hardware}. 'obniz os list -h ${hardware}' shows what is available.`,
         ExitCode.NotFound,
       );
     }

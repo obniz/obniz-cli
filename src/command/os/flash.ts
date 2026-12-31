@@ -1,3 +1,4 @@
+import { getLogger } from "../../libs/logger/index.js";
 import { flash } from "../../libs/os/flash.js";
 import { configure, prepareConfiguration } from "../common/configuration.js";
 import { PrepareOs } from "../common/prepare_os.js";
@@ -12,7 +13,8 @@ import {
 } from "../options.js";
 
 export const FlashCommand = defineCommand({
-  name: "os:flash",
+  name: "os flash",
+  formerName: "os:flash",
   summary: "Write obnizOS to a device, and configure it",
   group: "obnizOS:",
   options: {
@@ -32,8 +34,12 @@ export const FlashCommand = defineCommand({
     if (configuration) {
       await configure(port, configuration);
     } else {
-      console.log(`No configuration found. Finished.`);
+      getLogger().log(`No configuration found. Finished.`);
     }
+    return { port: port.portname, ...os };
+  },
+  show({ port, hardware, version }) {
+    console.log(`${port} has obnizOS ${version} for ${hardware}.`);
   },
 });
 

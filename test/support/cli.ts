@@ -39,9 +39,9 @@ export function temporaryDir(): string {
 
 /** A fake obniz Cloud. */
 export async function fakeCloud(
-  answers?: Parameters<typeof startFakeCloud>[0],
+  ...args: Parameters<typeof startFakeCloud>
 ): Promise<FakeCloud> {
-  const cloud = await startFakeCloud(answers);
+  const cloud = await startFakeCloud(...args);
   cleanups.push(() => cloud.close());
   return cloud;
 }
@@ -53,6 +53,8 @@ interface Options {
   device?: object;
   /** Runs the CLI in a terminal, where it can ask questions. stdout then has everything. */
   terminal?: boolean;
+  /** What the CLI gets on stdin. */
+  input?: string;
   /** Where the CLI keeps its files. Give the same one to run commands after each other. */
   home?: string;
   env?: Record<string, string | undefined>;
@@ -78,7 +80,11 @@ export function startCli(args: string[], options: Options = {}) {
   ];
   const child = spawn(command[0], command.slice(1), {
     cwd: home,
-    stdio: [options.terminal ? "pipe" : "ignore", "pipe", "pipe"],
+    stdio: [
+      options.terminal || options.input ? "pipe" : "ignore",
+      "pipe",
+      "pipe",
+    ],
     env: {
       ...process.env,
       NODE_USE_SYSTEM_CA: undefined,
@@ -97,6 +103,7 @@ export function startCli(args: string[], options: Options = {}) {
     },
   });
   cleanups.push(() => child.kill("SIGKILL"));
+  if (options.input) child.stdin?.end(options.input);
 
   const output = { stdout: "", stderr: "" };
   child.stdout?.setEncoding("utf8").on("data", (data) => {
@@ -105,6 +112,7 @@ export function startCli(args: string[], options: Options = {}) {
   });
   child.stderr?.setEncoding("utf8").on("data", (data) => {
     output.stderr += data;
+    child.emit("output");
   });
 
   const device = (): DeviceEvent[] =>
@@ -127,11 +135,12 @@ export function startCli(args: string[], options: Options = {}) {
         resolve({ code, ...output, device: device() }),
       ),
     ),
-    /** Waits until the CLI has written something that matches to stdout. */
+    /** Waits until the CLI has written something that matches. */
     waitFor: (pattern: RegExp) =>
       new Promise<string>((resolve, reject) => {
         const look = () => {
-          const match = pattern.exec(output.stdout);
+          const match =
+            pattern.exec(output.stdout) ?? pattern.exec(output.stderr);
           if (match) resolve(match[0]);
         };
         child.on("output", look);

@@ -13,7 +13,7 @@ export const LogCommand = async ({ portname }: { portname: string }) => {
     const serialport = new SerialPort({ path: portname, baudRate: BAUD });
     serialport.on("data", (data: Buffer) => process.stdout.write(data));
     serialport.on("error", reject);
-    // Nobody reads the output any more, as in "obniz-cli os:log | head".
+    // Nobody reads the output any more, as in "obniz os monitor | head".
     process.stdout.once("error", () => serialport.close());
     // With an error when the device has been unplugged.
     serialport.on("close", (error?: Error | null) =>
@@ -23,7 +23,8 @@ export const LogCommand = async ({ portname }: { portname: string }) => {
 };
 
 export const SerialLogCommand = defineCommand({
-  name: "os:log",
+  name: "os monitor",
+  formerName: "os:log",
   summary: "Show what a device writes to its serial port, until Ctrl+C",
   group: "obnizOS:",
   options: {

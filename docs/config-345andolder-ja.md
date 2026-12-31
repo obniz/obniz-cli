@@ -60,4 +60,4 @@
 | proxy_address   | no       |           | Proxy Address                                           |
 | proxy_port      | no       |           | Proxy Port                                              |
 
-`os:flash` and `os:flash-create` will perform that.
+`os flash` and `os flash-create` will perform that.

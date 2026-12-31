@@ -56,7 +56,7 @@ describe("execute()", () => {
     );
     await expect(
       library.FlashCreateCommand.execute({ d: "1&2" }),
-    ).rejects.toThrow("Use os:flash instead");
+    ).rejects.toThrow("Use 'os flash' instead");
   });
 
   test("accepts the values of duplicate that earlier versions accepted", async () => {
@@ -72,7 +72,7 @@ describe("execute()", () => {
   });
 
   test("gives control back when the signal is aborted", async () => {
-    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const file = path.join(dir, "network.json");
     fs.writeFileSync(file, "{}");
     const signal = AbortSignal.abort();

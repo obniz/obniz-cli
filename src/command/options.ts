@@ -4,11 +4,38 @@ import { option } from "./define.js";
 
 const text = () => z.string().optional();
 
+/** Accepts "12345678" as well. What obniz Cloud cannot read as an ID, it takes for all devices. */
+export const obnizId = z
+  .string()
+  .regex(/^\d{4}-?\d{4}$/, "must look like 1234-5678")
+  .transform((id) => id.replace(/^(\d{4})-?/, "$1-"));
+
+/** The values of a repeatable option as one object. */
+export const pairs = () =>
+  z
+    .array(z.string().regex(/^[^=]+=/, "must look like key=value"))
+    .default([])
+    .transform((list): Record<string, string> =>
+      Object.fromEntries(
+        list.map((pair) => {
+          const [key] = pair.split("=", 1);
+          return [key, pair.slice(key.length + 1)];
+        }),
+      ),
+    );
+
 const SERIAL = "Serial port:";
 const OBNIZ_OS = "obnizOS:";
 const DEVICE = "Device:";
 const NETWORK = "Network settings:";
 const CLOUD = "obniz Cloud:";
+
+export const deviceArgument = {
+  id: option(
+    { flags: "<obnizID>", help: "the device, such as 1234-5678" },
+    obnizId,
+  ),
+};
 
 export const serialOptions = {
   port: option(
@@ -63,7 +90,7 @@ export const deviceOptions = {
       help: "obnizID to write to the device. Its device key is taken from obniz Cloud",
       group: DEVICE,
     },
-    text(),
+    obnizId.optional(),
   ),
   devicekey: option(
     {
@@ -80,7 +107,7 @@ export const deviceOptions = {
       group: DEVICE,
       hidden: true,
     },
-    text(),
+    obnizId.optional(),
   ),
 };
 

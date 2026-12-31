@@ -48,7 +48,8 @@ jobs:
         run: |
           npm pack
           npm install -g ./obniz-cli-*.tgz
-          obniz-cli --version
+          obniz --version
+          obniz os ports
           obniz-cli os:ports
 
       - name: Install it in a project without the packages for USB
@@ -59,7 +60,7 @@ jobs:
           npm install --omit=optional "$tarball"
           npx obniz-cli --version
           code=0
-          npx obniz-cli os:ports || code=$?
+          npx obniz-cli os ports || code=$?
           test $code -eq 1
 
   container:
@@ -70,4 +71,4 @@ jobs:
       - run: npm ci
       - run: npm pack
       - run: npm install -g ./obniz-cli-*.tgz
-      - run: obniz-cli --version
+      - run: obniz --version

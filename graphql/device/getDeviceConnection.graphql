@@ -1,0 +1,16 @@
+query getDeviceConnection($id: String!) {
+  devices(id: $id) {
+    edges {
+      node {
+        id
+        osVersion
+        deviceLiveInfo {
+          isOnline
+          onlineAt
+          offlineAt
+          otaProgress
+        }
+      }
+    }
+  }
+}

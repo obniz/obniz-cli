@@ -5,7 +5,7 @@ import { runProgram } from "./program.js";
 
 /** Runs one command line and returns its exit code. */
 export async function main(argv: string[]): Promise<ExitCode> {
-  // When the reader has gone away, as in "obniz-cli os:flash | grep -m1 Connected", the work goes
+  // When the reader has gone away, as in "obniz os flash | head -1", the work goes
   // on: a device must not be left half written.
   for (const stream of [process.stdout, process.stderr]) {
     stream.on("error", (error: NodeJS.ErrnoException) => {

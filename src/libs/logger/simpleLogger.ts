@@ -1,6 +1,6 @@
 import type { Logger, StepLogger } from "./index.js";
 
-/** Writes progress to stdout, and errors and details to stderr. */
+/** Writes to stderr, because stdout is for results. */
 export class SimpleLogger implements Logger {
   static LEVEL_ERROR = 100;
   static LEVEL_LOG = 200;
@@ -10,7 +10,7 @@ export class SimpleLogger implements Logger {
   constructor(private level: number = SimpleLogger.LEVEL_LOG) {}
 
   log(...args: unknown[]) {
-    if (this.level >= SimpleLogger.LEVEL_LOG) console.log(...args);
+    if (this.level >= SimpleLogger.LEVEL_LOG) console.error(...args);
   }
 
   debug(...args: unknown[]) {

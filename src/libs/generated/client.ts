@@ -6,9 +6,14 @@ export type Incremental<T> =
   | {
       [P in keyof T]?: P extends " $fragmentName" | "__typename" ? T[P] : never;
     };
+export type AppConfigInput = {
+  key: string;
+  value: string;
+};
+
 export type CreateOperationResultInput = {
   /** Time when an obniz became online. */
-  becomeOnlineAt?: unknown;
+  becomeOnlineAt?: string | number | null | undefined;
   /** Location note. */
   locationNote?: string | null | undefined;
   /** Obniz ID. Format can be both xxxx-xxxx and xxxxxxxx. */
@@ -18,7 +23,7 @@ export type CreateOperationResultInput = {
   /** Binary data of operation picture. */
   picBinary?: unknown;
   /** Time when a device setting is written onto an obniz. */
-  successfullyWrittenAt?: unknown;
+  successfullyWrittenAt?: string | number | null | undefined;
   /**
    * Type of operation error. Possibities:
    *
@@ -72,6 +77,168 @@ export type DeviceCreateInput = {
   serialdata?: string | null | undefined;
 };
 
+export type DeviceUpdateInput = {
+  /**
+   * Use Defined Description
+   *
+   *       Same value are exist on metadata.description
+   *
+   */
+  description?: string | null | undefined;
+  /** obnizID */
+  id: string | number;
+  /**
+   * User Defined Metadata key-value JSON string
+   *
+   *       Only key:string and value:string is accepted
+   *       Useful for labeling device location or attached machine.
+   */
+  metadata?: string | null | undefined;
+  /** Detection period between going offline and alerting. (seconds) */
+  offlineDetectDuration?: number | null | undefined;
+  /** Online Check Interval in milli seconds. By default it is null and automatic interval under 1 minutes. */
+  pingInterval?: number | null | undefined;
+  /**
+   * Server Region
+   *
+   *       'jp': Japan(East Asia)
+   *
+   *       'us': United States of America(West-America)
+   *
+   *
+   */
+  region?: string | null | undefined;
+  /**
+   * Status
+   *
+   *       'active': activated
+   *
+   *       'inactive': inactivated
+   *
+   *
+   */
+  status?: string | null | undefined;
+  /** URL to be notified when offline, starting with `http://` or `https://` or `mailto:`. */
+  webhookUrl?: string | null | undefined;
+};
+
+export type ConfigureAppMutationVariables = Exact<{
+  id: string | number;
+  config: Array<AppConfigInput> | AppConfigInput;
+}>;
+
+export type ConfigureAppMutation = {
+  updateDeviceSettingsForInstalledApp: {
+    id: string;
+    description: string;
+    hardware: string;
+    os: string;
+    osVersion: string;
+    region: string;
+    status: string;
+    metadata: string;
+    configs: string;
+    webhookUrl: string | null;
+    pingInterval: number | null;
+    imsi: string | null;
+    createdAt: string | number;
+    registeredAt: string | number | null;
+    serialCode: { serialCode: string | null } | null;
+    deviceLiveInfo: {
+      isOnline: boolean;
+      onlineAt: string | number | null;
+      offlineAt: string | number | null;
+      otaProgress: number | null;
+      connectedNetwork: {
+        net: string;
+        local_ip: string | null;
+        global_ip: string | null;
+        wifi: {
+          ssid: string | null;
+          macAddress: string | null;
+          rssi: number | null;
+        } | null;
+        wifimesh: {
+          meshid: string | null;
+          parent_obniz_id: string | null;
+          root_obniz_id: string | null;
+          layer: number | null;
+          rssi: number;
+        } | null;
+        cellular: {
+          cnum: string | null;
+          iccid: string | null;
+          imei: string | null;
+          imsi: string | null;
+          rssi: number | null;
+        } | null;
+      } | null;
+    } | null;
+  } | null;
+};
+
+export type InstallAppMutationVariables = Exact<{
+  id: string | number;
+  app: string | number;
+  config: Array<AppConfigInput> | AppConfigInput;
+}>;
+
+export type InstallAppMutation = {
+  installApp: {
+    id: string;
+    description: string;
+    hardware: string;
+    os: string;
+    osVersion: string;
+    region: string;
+    status: string;
+    metadata: string;
+    configs: string;
+    webhookUrl: string | null;
+    pingInterval: number | null;
+    imsi: string | null;
+    createdAt: string | number;
+    registeredAt: string | number | null;
+    serialCode: { serialCode: string | null } | null;
+    deviceLiveInfo: {
+      isOnline: boolean;
+      onlineAt: string | number | null;
+      offlineAt: string | number | null;
+      otaProgress: number | null;
+      connectedNetwork: {
+        net: string;
+        local_ip: string | null;
+        global_ip: string | null;
+        wifi: {
+          ssid: string | null;
+          macAddress: string | null;
+          rssi: number | null;
+        } | null;
+        wifimesh: {
+          meshid: string | null;
+          parent_obniz_id: string | null;
+          root_obniz_id: string | null;
+          layer: number | null;
+          rssi: number;
+        } | null;
+        cellular: {
+          cnum: string | null;
+          iccid: string | null;
+          imei: string | null;
+          imsi: string | null;
+          rssi: number | null;
+        } | null;
+      } | null;
+    } | null;
+  } | null;
+};
+
+export type UninstallAppMutationVariables = Exact<{
+  id: string;
+}>;
+
+export type UninstallAppMutation = { uninstallApp: { id: string } | null };
+
 export type CreateDeviceMutationVariables = Exact<{
   createDeviceDevice: DeviceCreateInput;
 }>;
@@ -79,11 +246,117 @@ export type CreateDeviceMutationVariables = Exact<{
 export type CreateDeviceMutation = {
   createDevice: {
     id: string;
-    createdAt: unknown;
+    createdAt: string | number;
     devicekey: string | null;
     region: string;
     hardware: string;
     description: string;
+  } | null;
+};
+
+export type DeviceDetailsFragment = {
+  id: string;
+  description: string;
+  hardware: string;
+  os: string;
+  osVersion: string;
+  region: string;
+  status: string;
+  metadata: string;
+  configs: string;
+  webhookUrl: string | null;
+  pingInterval: number | null;
+  imsi: string | null;
+  createdAt: string | number;
+  registeredAt: string | number | null;
+  serialCode: { serialCode: string | null } | null;
+  deviceLiveInfo: {
+    isOnline: boolean;
+    onlineAt: string | number | null;
+    offlineAt: string | number | null;
+    otaProgress: number | null;
+    connectedNetwork: {
+      net: string;
+      local_ip: string | null;
+      global_ip: string | null;
+      wifi: {
+        ssid: string | null;
+        macAddress: string | null;
+        rssi: number | null;
+      } | null;
+      wifimesh: {
+        meshid: string | null;
+        parent_obniz_id: string | null;
+        root_obniz_id: string | null;
+        layer: number | null;
+        rssi: number;
+      } | null;
+      cellular: {
+        cnum: string | null;
+        iccid: string | null;
+        imei: string | null;
+        imsi: string | null;
+        rssi: number | null;
+      } | null;
+    } | null;
+  } | null;
+};
+
+export type GetDeviceQueryVariables = Exact<{
+  id: string;
+}>;
+
+export type GetDeviceQuery = {
+  devices: {
+    edges: Array<{
+      node: {
+        id: string;
+        description: string;
+        hardware: string;
+        os: string;
+        osVersion: string;
+        region: string;
+        status: string;
+        metadata: string;
+        configs: string;
+        webhookUrl: string | null;
+        pingInterval: number | null;
+        imsi: string | null;
+        createdAt: string | number;
+        registeredAt: string | number | null;
+        serialCode: { serialCode: string | null } | null;
+        deviceLiveInfo: {
+          isOnline: boolean;
+          onlineAt: string | number | null;
+          offlineAt: string | number | null;
+          otaProgress: number | null;
+          connectedNetwork: {
+            net: string;
+            local_ip: string | null;
+            global_ip: string | null;
+            wifi: {
+              ssid: string | null;
+              macAddress: string | null;
+              rssi: number | null;
+            } | null;
+            wifimesh: {
+              meshid: string | null;
+              parent_obniz_id: string | null;
+              root_obniz_id: string | null;
+              layer: number | null;
+              rssi: number;
+            } | null;
+            cellular: {
+              cnum: string | null;
+              iccid: string | null;
+              imei: string | null;
+              imsi: string | null;
+              rssi: number | null;
+            } | null;
+          } | null;
+        } | null;
+      } | null;
+    } | null>;
   } | null;
 };
 
@@ -98,13 +371,167 @@ export type GetDeviceByIdQuery = {
     edges: Array<{
       node: {
         id: string;
-        createdAt: unknown;
+        createdAt: string | number;
         description: string;
         devicekey: string | null;
         hardware: string;
         status: string;
       } | null;
     } | null>;
+  } | null;
+};
+
+export type GetDeviceConnectionQueryVariables = Exact<{
+  id: string;
+}>;
+
+export type GetDeviceConnectionQuery = {
+  devices: {
+    edges: Array<{
+      node: {
+        id: string;
+        osVersion: string;
+        deviceLiveInfo: {
+          isOnline: boolean;
+          onlineAt: string | number | null;
+          offlineAt: string | number | null;
+          otaProgress: number | null;
+        } | null;
+      } | null;
+    } | null>;
+  } | null;
+};
+
+export type GetDevicesQueryVariables = Exact<{
+  sort: string;
+  skip: number;
+  hw?: string | null | undefined;
+  status?: string | null | undefined;
+  serialCode?: string | null | undefined;
+}>;
+
+export type GetDevicesQuery = {
+  devices: {
+    totalCount: number;
+    pageInfo: { hasNextPage: boolean };
+    edges: Array<{
+      node: {
+        id: string;
+        description: string;
+        hardware: string;
+        os: string;
+        osVersion: string;
+        region: string;
+        status: string;
+        metadata: string;
+        configs: string;
+        webhookUrl: string | null;
+        pingInterval: number | null;
+        imsi: string | null;
+        createdAt: string | number;
+        registeredAt: string | number | null;
+        serialCode: { serialCode: string | null } | null;
+        deviceLiveInfo: {
+          isOnline: boolean;
+          onlineAt: string | number | null;
+          offlineAt: string | number | null;
+          otaProgress: number | null;
+          connectedNetwork: {
+            net: string;
+            local_ip: string | null;
+            global_ip: string | null;
+            wifi: {
+              ssid: string | null;
+              macAddress: string | null;
+              rssi: number | null;
+            } | null;
+            wifimesh: {
+              meshid: string | null;
+              parent_obniz_id: string | null;
+              root_obniz_id: string | null;
+              layer: number | null;
+              rssi: number;
+            } | null;
+            cellular: {
+              cnum: string | null;
+              iccid: string | null;
+              imei: string | null;
+              imsi: string | null;
+              rssi: number | null;
+            } | null;
+          } | null;
+        } | null;
+      } | null;
+    } | null>;
+  } | null;
+};
+
+export type OtaDeviceMutationVariables = Exact<{
+  id: string | number;
+  version: string;
+}>;
+
+export type OtaDeviceMutation = { otaDevice: { id: string } | null };
+
+export type RegisterDeviceMutationVariables = Exact<{
+  url: string;
+}>;
+
+export type RegisterDeviceMutation = {
+  registrateDevice: { id: string } | null;
+};
+
+export type UpdateDeviceMutationVariables = Exact<{
+  device: DeviceUpdateInput;
+}>;
+
+export type UpdateDeviceMutation = {
+  updateDevice: {
+    id: string;
+    description: string;
+    hardware: string;
+    os: string;
+    osVersion: string;
+    region: string;
+    status: string;
+    metadata: string;
+    configs: string;
+    webhookUrl: string | null;
+    pingInterval: number | null;
+    imsi: string | null;
+    createdAt: string | number;
+    registeredAt: string | number | null;
+    serialCode: { serialCode: string | null } | null;
+    deviceLiveInfo: {
+      isOnline: boolean;
+      onlineAt: string | number | null;
+      offlineAt: string | number | null;
+      otaProgress: number | null;
+      connectedNetwork: {
+        net: string;
+        local_ip: string | null;
+        global_ip: string | null;
+        wifi: {
+          ssid: string | null;
+          macAddress: string | null;
+          rssi: number | null;
+        } | null;
+        wifimesh: {
+          meshid: string | null;
+          parent_obniz_id: string | null;
+          root_obniz_id: string | null;
+          layer: number | null;
+          rssi: number;
+        } | null;
+        cellular: {
+          cnum: string | null;
+          iccid: string | null;
+          imei: string | null;
+          imsi: string | null;
+          rssi: number | null;
+        } | null;
+      } | null;
+    } | null;
   } | null;
 };
 
@@ -118,8 +545,8 @@ export type CreateOperationResultMutation = {
     operationSettingId: string;
     indicationId: string;
     obnizId: number | null;
-    successfullyWrittenAt: unknown;
-    becomeOnlineAt: unknown;
+    successfullyWrittenAt: string | number | null;
+    becomeOnlineAt: string | number | null;
     picUrl: string | null;
     locationNote: string | null;
     typeError: number | null;
@@ -146,8 +573,8 @@ export type GetOperationSettingsQuery = {
       } | null;
       operationResult: {
         obnizId: number | null;
-        successfullyWrittenAt: unknown;
-        becomeOnlineAt: unknown;
+        successfullyWrittenAt: string | number | null;
+        becomeOnlineAt: string | number | null;
         picUrl: string | null;
         locationNote: string | null;
         typeError: number | null;
@@ -173,9 +600,8 @@ export type GetOperationsQuery = {
         completionLevel: number;
         needPicEvidence: boolean;
         needLocationNote: boolean;
-        dueDate: unknown;
-        operationKey: string;
-        createdAt: unknown;
+        dueDate: string | number | null;
+        createdAt: string | number;
       } | null;
     } | null>;
   } | null;
@@ -232,6 +658,97 @@ export type Document<Result, Variables> = string & {
   __types?: { result: Result; variables: Variables };
 };
 
+const deviceDetails = /* GraphQL */ `
+  fragment deviceDetails on device {
+    id
+    description
+    hardware
+    os
+    osVersion
+    region
+    status
+    serialCode {
+      serialCode
+    }
+    metadata
+    configs
+    webhookUrl
+    pingInterval
+    imsi
+    createdAt
+    registeredAt
+    deviceLiveInfo {
+      isOnline
+      onlineAt
+      offlineAt
+      otaProgress
+      connectedNetwork {
+        net
+        local_ip
+        global_ip
+        wifi {
+          ssid
+          macAddress
+          rssi
+        }
+        wifimesh {
+          meshid
+          parent_obniz_id
+          root_obniz_id
+          layer
+          rssi
+        }
+        cellular {
+          cnum
+          iccid
+          imei
+          imsi
+          rssi
+        }
+      }
+    }
+  }
+`;
+
+export const ConfigureAppDocument: Document<
+  ConfigureAppMutation,
+  ConfigureAppMutationVariables
+> = /* GraphQL */ `
+  mutation configureApp($id: ID!, $config: [appConfigInput!]!) {
+    updateDeviceSettingsForInstalledApp(
+      edit: { obniz: { id: $id }, app: { config: $config } }
+    ) {
+      ...deviceDetails
+    }
+  }
+  ${deviceDetails}
+`;
+
+export const InstallAppDocument: Document<
+  InstallAppMutation,
+  InstallAppMutationVariables
+> = /* GraphQL */ `
+  mutation installApp($id: ID!, $app: ID!, $config: [appConfigInput!]!) {
+    installApp(
+      install: { obniz: { id: $id }, app: { id: $app, config: $config } }
+    ) {
+      ...deviceDetails
+    }
+  }
+  ${deviceDetails}
+`;
+
+export const UninstallAppDocument: Document<
+  UninstallAppMutation,
+  UninstallAppMutationVariables
+> = /* GraphQL */ `
+  mutation uninstallApp($id: String!) {
+    uninstallApp(uninstall: { obniz: { id: $id } }) {
+      id
+    }
+  }
+`;
+
 export const CreateDeviceDocument: Document<
   CreateDeviceMutation,
   CreateDeviceMutationVariables
@@ -246,6 +763,22 @@ export const CreateDeviceDocument: Document<
       description
     }
   }
+`;
+
+export const GetDeviceDocument: Document<
+  GetDeviceQuery,
+  GetDeviceQueryVariables
+> = /* GraphQL */ `
+  query getDevice($id: String!) {
+    devices(id: $id) {
+      edges {
+        node {
+          ...deviceDetails
+        }
+      }
+    }
+  }
+  ${deviceDetails}
 `;
 
 export const GetDeviceByIdDocument: Document<
@@ -271,6 +804,96 @@ export const GetDeviceByIdDocument: Document<
       }
     }
   }
+`;
+
+export const GetDeviceConnectionDocument: Document<
+  GetDeviceConnectionQuery,
+  GetDeviceConnectionQueryVariables
+> = /* GraphQL */ `
+  query getDeviceConnection($id: String!) {
+    devices(id: $id) {
+      edges {
+        node {
+          id
+          osVersion
+          deviceLiveInfo {
+            isOnline
+            onlineAt
+            offlineAt
+            otaProgress
+          }
+        }
+      }
+    }
+  }
+`;
+
+export const GetDevicesDocument: Document<
+  GetDevicesQuery,
+  GetDevicesQueryVariables
+> = /* GraphQL */ `
+  query getDevices(
+    $sort: String!
+    $skip: skip!
+    $hw: String
+    $status: String
+    $serialCode: String
+  ) {
+    devices(
+      first: 50
+      skip: $skip
+      hw: $hw
+      status: $status
+      serialCode: $serialCode
+      sort: $sort
+      order: "desc"
+    ) {
+      totalCount
+      pageInfo {
+        hasNextPage
+      }
+      edges {
+        node {
+          ...deviceDetails
+        }
+      }
+    }
+  }
+  ${deviceDetails}
+`;
+
+export const OtaDeviceDocument: Document<
+  OtaDeviceMutation,
+  OtaDeviceMutationVariables
+> = /* GraphQL */ `
+  mutation otaDevice($id: ID!, $version: String!) {
+    otaDevice(device: { id: $id, version: $version }) {
+      id
+    }
+  }
+`;
+
+export const RegisterDeviceDocument: Document<
+  RegisterDeviceMutation,
+  RegisterDeviceMutationVariables
+> = /* GraphQL */ `
+  mutation registerDevice($url: String!) {
+    registrateDevice(device: { registrateUrl: $url }) {
+      id
+    }
+  }
+`;
+
+export const UpdateDeviceDocument: Document<
+  UpdateDeviceMutation,
+  UpdateDeviceMutationVariables
+> = /* GraphQL */ `
+  mutation updateDevice($device: deviceUpdateInput!) {
+    updateDevice(device: $device) {
+      ...deviceDetails
+    }
+  }
+  ${deviceDetails}
 `;
 
 export const CreateOperationResultDocument: Document<
@@ -342,7 +965,6 @@ export const GetOperationsDocument: Document<
           needPicEvidence
           needLocationNote
           dueDate
-          operationKey
           createdAt
         }
         facilityName

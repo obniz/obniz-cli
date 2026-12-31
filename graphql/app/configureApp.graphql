@@ -1,0 +1,7 @@
+mutation configureApp($id: ID!, $config: [appConfigInput!]!) {
+  updateDeviceSettingsForInstalledApp(
+    edit: { obniz: { id: $id }, app: { config: $config } }
+  ) {
+    ...deviceDetails
+  }
+}

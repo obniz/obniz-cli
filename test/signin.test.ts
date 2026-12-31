@@ -33,9 +33,9 @@ describe.concurrent("signin", () => {
     expect(address.origin).toBe(cloud.url);
     expect((await comeBack({ code: "good-code" })).status).toBe(200);
 
-    const { code, stdout } = await cli.finished;
+    const { code, stderr } = await cli.finished;
     expect(code).toBe(0);
-    expect(stdout).toContain(`Signed in as "t@example.com"`);
+    expect(stderr).toContain(`Signed in as "t@example.com"`);
     expect(readStorage(home)).toEqual({ token: TOKEN });
     if (process.platform !== "win32") {
       const mode = (file: string) => fs.statSync(file).mode & 0o777;

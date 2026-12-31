@@ -34,6 +34,22 @@ describe
       expect(device.at(-1)?.type).toBe("erase-all");
     });
 
+    test.each([
+      ["Yes", `${DOWN}${ENTER}`, 0, 1],
+      ["No, which is the default", ENTER, 130, 0],
+    ])("os erase asks first, answer: %s", async (_, keys, expected, erased) => {
+      const cli = startCli(["os", "erase", "-p", PORT], {
+        terminal,
+        device: { flashed: true },
+      });
+      await cli.waitFor(/Erase everything.*No.*Yes/s);
+      cli.press(keys);
+      const { code, device } = await cli.finished;
+      expect(code).toBe(expected);
+      const erase = device.filter(({ type }) => type === "erase-all");
+      expect(erase).toHaveLength(erased);
+    });
+
     test("Ctrl+C at a question ends with 130", async () => {
       const cli = startCli(["os:erase"], {
         terminal,

@@ -1,11 +1,13 @@
 import { z } from "zod";
 import { CliError, ExitCode } from "../../errors.js";
+import { getLogger } from "../../libs/logger/index.js";
 import { readConfigFile } from "../common/read_config_file.js";
 import { defineCommand, option } from "../define.js";
 import { networkOptions } from "../options.js";
 
 export const ConfigViaWifiCommand = defineCommand({
-  name: "os:config-via-wifi",
+  name: "os config-via-wifi",
+  formerName: "os:config-via-wifi",
   summary: "Send network settings to new devices nearby over Wi-Fi",
   description:
     "Finds devices in setting mode with the Wi-Fi of this machine and sends the network settings to one after another, until Ctrl+C.",
@@ -39,7 +41,7 @@ export const ConfigViaWifiCommand = defineCommand({
     // No further device gets the settings after that.
     const aborted = new Promise<void>((resolve) => {
       const stop = () => {
-        console.log("Aborted.");
+        getLogger().log("Aborted.");
         resolve();
       };
       if (signal?.aborted) stop();

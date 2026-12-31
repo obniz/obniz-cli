@@ -1,0 +1,7 @@
+mutation installApp($id: ID!, $app: ID!, $config: [appConfigInput!]!) {
+  installApp(
+    install: { obniz: { id: $id }, app: { id: $app, config: $config } }
+  ) {
+    ...deviceDetails
+  }
+}
