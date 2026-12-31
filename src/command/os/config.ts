@@ -10,7 +10,8 @@ import {
 } from "../options.js";
 
 export const ConfigCommand = defineCommand({
-  name: "os:config",
+  name: "os config",
+  formerName: "os:config",
   summary: "Configure a device that already has obnizOS",
   group: "obnizOS:",
   options: {
@@ -27,8 +28,11 @@ export const ConfigCommand = defineCommand({
         ExitCode.Usage,
       );
     }
-    await configure(await PreparePort(args), configuration);
+    const port = await PreparePort(args);
+    await configure(port, configuration);
+    return { port: port.portname };
   },
+  show: ({ port }) => console.log(`${port} is configured.`),
 });
 
 export type ConfigCommandArgs = CommandArgs<typeof ConfigCommand>;

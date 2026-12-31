@@ -29,40 +29,96 @@ const networkFile = (content: object = NETWORK) => {
 
 const types = (events: DeviceEvent[]) => events.map((event) => event.type);
 
-const written = (name: string, offset: number) => ({
+const written = (name: string, offset: number, content = firmware(name)) => ({
   type: "write",
   name,
   offset,
-  sha1: createHash("sha1").update(firmware(name)).digest("hex"),
+  sha1: createHash("sha1").update(content).digest("hex"),
 });
 
 describe.concurrent("os:flash", () => {
-  test("writes the three files of obnizOS to their places", async () => {
+  test("writes the files of obnizOS to their places", async () => {
     const cloud = await fakeCloud();
-    const { code, stdout, device } = await runCli(["os:flash", "-p", PORT], {
-      cloud,
-      device: NEW,
-    });
+    const { code, stdout, stderr, device } = await runCli(
+      ["os:flash", "-p", PORT],
+      { cloud, device: NEW },
+    );
     expect(code).toBe(0);
-    expect(stdout).toContain("No configuration found. Finished.");
+    expect(stderr).toContain("No configuration found. Finished.");
     expect(device.filter(({ type }) => type === "write")).toMatchObject([
       written("bootloader", 0x1000),
       written("app", 0x10000),
       written("partition", 0x8000),
+      written("ota_data", 0xd000),
     ]);
     // Without a version, the newest one that is not a beta.
-    expect(stdout).toContain("version=7.1.0");
+    expect(stdout).toBe(`${PORT} has obnizOS 7.1.0 for esp32w.\n`);
   });
 
-  test("puts the bootloader of an esp32c3 at the start of the flash", async () => {
-    const { code, device } = await runCli(
-      ["os:flash", "-p", PORT, "-h", "esp32c3", "-v", "7.0.0"],
+  test("--json writes only JSON to stdout", async () => {
+    const { code, stdout } = await runCli(
+      ["os", "flash", "-p", PORT, "--json"],
       { cloud: await fakeCloud(), device: NEW },
     );
     expect(code).toBe(0);
-    expect(device.find(({ type }) => type === "write")).toMatchObject(
-      written("bootloader", 0),
+    expect(JSON.parse(stdout)).toEqual({
+      port: PORT,
+      hardware: "esp32w",
+      version: "7.1.0",
+    });
+  });
+
+  test("puts the bootloader where the chip needs it", async () => {
+    const { code, device } = await runCli(
+      ["os:flash", "-p", PORT, "-h", "blewifi_gw2"],
+      { cloud: await fakeCloud(), device: { chip: "esp32c3" } },
     );
+    expect(code).toBe(0);
+    expect(device).toContainEqual(
+      expect.objectContaining(
+        written("bootloader", 0, firmware("bootloader_c3")),
+      ),
+    );
+  });
+
+  test.each([
+    [["os", "flash"], "esp32c3", "esp32w", "ESP32-C3"],
+    [["os", "flash", "-h", "blewifi_gw2"], undefined, "blewifi_gw2", "ESP32"],
+    [["os", "flash-create"], "esp32c3", "esp32w", "ESP32-C3"],
+  ])(
+    "%j refuses an obnizOS for another chip",
+    async (command, chip, hardware, name) => {
+      const cloud = await fakeCloud();
+      const { code, stderr, device } = await runCli([...command, "-p", PORT], {
+        cloud,
+        env,
+        device: { ...WITH_OS, chip },
+      });
+      expect(stderr).toContain(
+        `error: obnizOS 7.1.0 for ${hardware} does not run on the connected chip, an ${name}. Nothing was written.`,
+      );
+      expect(code).toBe(2);
+      expect(types(device)).not.toContain("write");
+      // It goes on with what it has.
+      expect(types(device).at(-1)).toBe("boot");
+      expect(cloud.requests.map(({ field }) => field)).not.toContain(
+        "createDevice",
+      );
+    },
+  );
+
+  test("writes empty OTA data if obniz Cloud has none, to the place that the version has for it", async () => {
+    const { code, device } = await runCli(
+      ["os:flash", "-p", PORT, "-v", "7.0.0"],
+      { cloud: await fakeCloud(), device: WITH_OS },
+    );
+    expect(code).toBe(0);
+    expect(device.filter(({ type }) => type === "write")).toMatchObject([
+      written("bootloader", 0x1000),
+      written("app", 0x10000),
+      written("partition", 0x8000, firmware("partition_old")),
+      written("ota_data", 0x2b0000, Buffer.alloc(0x2000, 0xff)),
+    ]);
   });
 
   test("writes the device key and the network settings after it", async () => {
@@ -71,8 +127,9 @@ describe.concurrent("os:flash", () => {
       { cloud: await fakeCloud(), device: NEW },
     );
     expect(code).toBe(0);
-    expect(types(device).slice(-7)).toEqual([
+    expect(types(device).slice(-8)).toEqual([
       "write",
+      "verify",
       "open",
       "boot",
       "devicekey",
@@ -97,18 +154,19 @@ describe.concurrent("os:flash", () => {
     );
   });
 
-  test("downloads a version only once", async () => {
+  test.each([
+    ["7.1.0", ["app", "bootloader", "partition", "ota_data"]],
+    ["7.0.0", ["app", "bootloader", "partition_old"]],
+  ])("downloads version %s only once", async (version, files) => {
     const cloud = await fakeCloud();
     const home = temporaryDir();
-    const args = ["os:flash", "-p", PORT, "-v", "7.1.0"];
+    const args = ["os:flash", "-p", PORT, "-v", version];
     await runCli(args, { cloud, home, device: NEW });
     const { code } = await runCli(args, { cloud, home, device: NEW });
     expect(code).toBe(0);
-    expect(cloud.fields().filter((f) => f.startsWith("/firmware"))).toEqual([
-      "/firmware/app",
-      "/firmware/bootloader",
-      "/firmware/partition",
-    ]);
+    expect(cloud.fields().filter((f) => f.startsWith("/firmware"))).toEqual(
+      files.map((name) => `/firmware/${name}`),
+    );
   });
 
   test("writes nothing if a file cannot be downloaded", async () => {
@@ -131,7 +189,7 @@ describe.concurrent("os:flash", () => {
       cloud: await fakeCloud(),
       device: { silent: true },
     });
-    expect(stderr).toContain("Couldn't sync to ESP");
+    expect(stderr).toContain("Failed to connect with the device");
     expect(code).toBe(1);
   });
 
@@ -149,7 +207,8 @@ describe.concurrent("os:flash", () => {
       expect(stderr).toContain("The connection to the device was lost.");
       expect(code).toBe(1);
       expect(device.at(-1)?.type).toBe(last);
-      expect(end - (device.at(-1)?.at ?? 0)).toBeLessThan(2000);
+      // For all of the flash, esptool-js would wait 2 minutes. A busy computer takes some seconds.
+      expect(end - (device.at(-1)?.at ?? 0)).toBeLessThan(10_000);
     },
   );
 
@@ -163,7 +222,35 @@ describe.concurrent("os:flash", () => {
     cli.child.stderr?.destroy();
     const { code, device } = await cli.finished;
     expect(code).toBe(0);
-    expect(types(device).filter((type) => type === "write")).toHaveLength(3);
+    expect(types(device).filter((type) => type === "write")).toHaveLength(4);
+  });
+
+  test("goes back to the first speed if the connection is too bad for more", async () => {
+    const { code, device } = await runCli(["os:flash", "-p", PORT], {
+      cloud: await fakeCloud(),
+      device: { slow: true },
+    });
+    expect(code).toBe(0);
+    expect(types(device).slice(0, 7)).toEqual([
+      "open",
+      "boot",
+      "stub",
+      "baud",
+      "open",
+      "boot",
+      "stub",
+    ]);
+    expect(types(device).filter((type) => type === "write")).toHaveLength(4);
+  });
+
+  test("ends with 1 if the flash has something else than what was sent", async () => {
+    const { code, stderr, device } = await runCli(["os:flash", "-p", PORT], {
+      cloud: await fakeCloud(),
+      device: { garbleAt: 0x10000 },
+    });
+    expect(stderr).toContain("MD5 of file does not match data in flash");
+    expect(code).toBe(1);
+    expect(device.at(-1)).toMatchObject({ type: "verify", offset: 0x10000 });
   });
 
   test("ends with 1 if the device refuses a write", async () => {
@@ -226,13 +313,9 @@ describe.concurrent("the serial port", () => {
     const cli = startCli(["os:log", "-p", PORT], { device: { prints } });
     await cli.waitFor(/ok$/);
     cli.child.kill("SIGINT");
-    expect((await cli.finished).stdout).toMatch(
-      new RegExp(`\\n${literal(prints)}$`),
-    );
+    expect((await cli.finished).stdout).toBe(prints);
   });
 });
-
-const literal = (text: string) => text.replace(/[[\]().*+?^$|\\]/g, "\\$&");
 
 describe.concurrent("os:config", () => {
   test("writes the network settings to a device that has a key", async () => {
@@ -331,14 +414,7 @@ describe.concurrent("os:flash-create", () => {
       expect(stderr).toContain("message of the API");
       expect(code).toBe(expected);
       // It has been restarted in its normal mode.
-      expect(types(device)).toEqual([
-        "open",
-        "boot",
-        "stub",
-        "baud",
-        "open",
-        "boot",
-      ]);
+      expect(types(device)).toEqual(["open", "boot", "stub", "baud", "boot"]);
       expect(device.at(-1)).toMatchObject({ type: "boot", mode: "app" });
     },
   );

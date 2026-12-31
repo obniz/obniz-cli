@@ -4,6 +4,7 @@ query getOsVersions($hardware: String!) {
     app_url
     bootloader_url
     partition_url
+    ota_data_initial_url
     isPublic
   }
 }

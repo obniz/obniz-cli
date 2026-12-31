@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CliError, ExitCode } from "../../errors.js";
+import { getLogger } from "../../libs/logger/index.js";
 import { Login } from "../../libs/obnizio/login.js";
 import User from "../../libs/obnizio/user.js";
 import { type Spinner, startSpinner } from "../../libs/spinner.js";
@@ -13,7 +14,7 @@ export const LoginCommand = async (
   let spinner: Spinner | undefined;
   try {
     const showAddress = (url: string) => {
-      console.log(`Approve the sign-in in your browser:\n\n  ${url}\n`);
+      getLogger().log(`Approve the sign-in in your browser:\n\n  ${url}\n`);
       spinner = startSpinner(`Waiting for the approval...`);
     };
     const token = await Login(showAddress, app, options);
@@ -30,7 +31,8 @@ export const LoginCommand = async (
 };
 
 export const SignInCommand = defineCommand({
-  name: "signin",
+  name: "auth login",
+  formerName: "signin",
   summary: "Sign in to obniz Cloud with the browser",
   group: "Account:",
   options: {

@@ -31,20 +31,9 @@ export const PrepareDevicekey = async (input: {
       ExitCode.Auth,
     );
   }
-  const device = await findDevice(token, obnizId);
+  const device = await Device.get(token, obnizId);
   if (!device.devicekey) {
     throw new CliError(`device ${obnizId} has no devicekey.`);
   }
   return { obnizId, devicekey: device.devicekey };
-};
-
-export const findDevice = async (token: string, obnizId: string) => {
-  const device = await Device.get(token, obnizId);
-  if (!device) {
-    throw new CliError(
-      `device ${obnizId} was not found in your devices.`,
-      ExitCode.NotFound,
-    );
-  }
-  return device;
 };

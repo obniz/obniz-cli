@@ -4,6 +4,7 @@ import { getCacheDir } from "../app_data_dir.js";
 const suffix = {
   bootloader: "__bootloader.bin",
   partition: "__partition.bin",
+  ota_data: "__ota_data_initial.bin",
   app: ".bin",
 };
 

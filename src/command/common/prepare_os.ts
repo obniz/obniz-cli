@@ -1,4 +1,4 @@
-import chalk from "chalk";
+import { chalkStderr as chalk } from "chalk";
 import { DefaultParams } from "../../defaults.js";
 import { getLogger } from "../../libs/logger/index.js";
 import OS from "../../libs/obnizio/os.js";

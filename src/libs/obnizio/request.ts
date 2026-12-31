@@ -1,12 +1,12 @@
 import { CliError, ExitCode } from "../../errors.js";
 import type { Document } from "../generated/client.js";
 import { version } from "../version.js";
-import { GraphQLURL } from "./url.js";
+import { GraphQLURL, ObnizIOURL } from "./url.js";
 
 const TIMEOUT = 30 * 1000;
 
 interface Answer<Result> {
-  data?: Result;
+  data?: Result | null;
   errors?: { message: string; extensions?: { code?: string } }[];
 }
 
@@ -19,13 +19,24 @@ export async function request<Result, Variables>(
   variables: Variables,
   token?: string | null,
 ): Promise<Result> {
+  const answer = await ask<Result>(document, variables, token);
+  throwErrorOf(answer);
+  return answer.data as Result;
+}
+
+/** The same, but leaves it to the caller to look for errors in the answer. */
+export async function ask<Result>(
+  query: string,
+  variables: unknown,
+  token?: string | null,
+): Promise<Answer<Result>> {
   const response = await contact(GraphQLURL, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ query: document, variables }),
+    body: JSON.stringify({ query, variables }),
     signal: AbortSignal.timeout(TIMEOUT),
   });
 
@@ -33,20 +44,22 @@ export async function request<Result, Variables>(
     .json()
     .then((json) => json as Answer<Result>)
     .catch(() => null);
-  const error = answer?.errors?.[0];
-  if (error) {
-    const code = error.extensions?.code ?? "";
-    throw new ApiError(
-      `obniz Cloud answered: ${error.message}${hintFor(code)}`,
-      exitCodeFor(code),
-    );
-  }
-  if (!response.ok || !answer?.data) {
+  if (!answer?.errors?.length && !(response.ok && answer?.data)) {
     throw new CliError(
       `obniz Cloud gave no usable answer (HTTP ${response.status}).`,
     );
   }
-  return answer.data;
+  return answer;
+}
+
+export function throwErrorOf({ errors }: Answer<unknown>): void {
+  const error = errors?.[0];
+  if (!error) return;
+  const code = error.extensions?.code ?? "";
+  throw new ApiError(
+    `obniz Cloud answered: ${error.message}${hintFor(code)}`,
+    exitCodeFor(code),
+  );
 }
 
 /** fetch() with an error message that says what could not be reached. */
@@ -76,16 +89,33 @@ export async function contact(
   }
 }
 
-function exitCodeFor(code: string): ExitCode {
-  if (isAuth(code)) return ExitCode.Auth;
-  return code.endsWith("NOT_FOUND") ? ExitCode.NotFound : ExitCode.Failure;
-}
+const SIGN_IN =
+  "Run 'obniz auth login' again, or check the API key and its permissions.";
 
-function hintFor(code: string): string {
-  return isAuth(code)
-    ? "\nRun 'obniz-cli signin' again, or check the API key and its permissions."
-    : "";
-}
+/** The errors of obniz Cloud that mean more than "something went wrong". */
+const known: Record<string, { exitCode?: ExitCode; hint?: string }> = {
+  BAD_TOKEN_TYPE: { exitCode: ExitCode.Auth, hint: SIGN_IN },
+  UNAUTHORIZED: { exitCode: ExitCode.Auth, hint: SIGN_IN },
+  PERMISSION_DENIED: { exitCode: ExitCode.Auth, hint: SIGN_IN },
+  OAUTH_UNAUTHORIZED: {
+    exitCode: ExitCode.Auth,
+    hint: `This app wants your approval first. Install it once in the browser: ${ObnizIOURL}`,
+  },
+  OBNIZ_UNREGISTERED: {
+    exitCode: ExitCode.NotFound,
+    hint: "The device is not one of your devices.",
+  },
+  OBNIZ_OFFLINE: { exitCode: ExitCode.Offline },
+  OBNIZ_INVALID_METADATA: {
+    hint: "A device has at most 5 items, each with at most 256 characters.",
+  },
+};
 
-const isAuth = (code: string) =>
-  ["BAD_TOKEN_TYPE", "UNAUTHORIZED", "PERMISSION_DENIED"].includes(code);
+const exitCodeFor = (code: string) =>
+  known[code]?.exitCode ??
+  (code.endsWith("NOT_FOUND") ? ExitCode.NotFound : ExitCode.Failure);
+
+const hintFor = (code: string) => {
+  const hint = known[code]?.hint;
+  return hint ? `\n${hint}` : "";
+};

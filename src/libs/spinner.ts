@@ -1,4 +1,4 @@
-import chalk from "chalk";
+import { chalkStderr as chalk } from "chalk";
 import ora from "ora";
 
 export interface Spinner {
@@ -7,9 +7,9 @@ export interface Spinner {
   fail(text?: string): unknown;
 }
 
-/** Shows what is going on: moving in a terminal, one line for each step in a log file or a pipe. */
+/** Shows on stderr what is going on: moving in a terminal, one line for each step elsewhere. */
 export const startSpinner = (text: string): Spinner =>
-  process.stdout.isTTY
+  process.stderr.isTTY
     ? // By default ora takes over stdin, and Ctrl+C does nothing while it runs.
       ora({ text, discardStdin: false }).start()
     : new PlainSpinner(text);
@@ -28,10 +28,10 @@ class PlainSpinner implements Spinner {
   }
 
   fail(text?: string) {
-    console.log(`${chalk.red("fail:")} ${text ?? ""}`);
+    console.error(`${chalk.red("fail:")} ${text ?? ""}`);
   }
 
   private info(text: string) {
-    if (text) console.log(`${chalk.green("info:")} ${text}`);
+    if (text) console.error(`${chalk.green("info:")} ${text}`);
   }
 }

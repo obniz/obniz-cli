@@ -1,0 +1,51 @@
+# What the commands show of a device. The access token and the device key are left out on purpose:
+# they are enough to control the device.
+fragment deviceDetails on device {
+  id
+  description
+  hardware
+  os
+  osVersion
+  region
+  status
+  serialCode {
+    serialCode
+  }
+  metadata
+  configs
+  webhookUrl
+  pingInterval
+  imsi
+  createdAt
+  registeredAt
+  deviceLiveInfo {
+    isOnline
+    onlineAt
+    offlineAt
+    otaProgress
+    connectedNetwork {
+      net
+      local_ip
+      global_ip
+      wifi {
+        ssid
+        macAddress
+        rssi
+      }
+      wifimesh {
+        meshid
+        parent_obniz_id
+        root_obniz_id
+        layer
+        rssi
+      }
+      cellular {
+        cnum
+        iccid
+        imei
+        imsi
+        rssi
+      }
+    }
+  }
+}

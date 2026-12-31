@@ -5,6 +5,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterAll } from "vitest";
 import { startFakeCloud } from "./fake_cloud.mjs";
+import { startOnlineDevice } from "./online_device.mjs";
 
 export const CLI = fileURLToPath(new URL("../../dist/cli.js", import.meta.url));
 const FAKE_DEVICE = fileURLToPath(
@@ -14,6 +15,7 @@ const FAKE_DEVICE = fileURLToPath(
 export const PORT = "/dev/ttyUSB-fake";
 
 type FakeCloud = Awaited<ReturnType<typeof startFakeCloud>>;
+type OnlineDevice = Awaited<ReturnType<typeof startOnlineDevice>>;
 
 export interface DeviceEvent {
   at: number;
@@ -39,20 +41,33 @@ export function temporaryDir(): string {
 
 /** A fake obniz Cloud. */
 export async function fakeCloud(
-  answers?: Parameters<typeof startFakeCloud>[0],
+  ...args: Parameters<typeof startFakeCloud>
 ): Promise<FakeCloud> {
-  const cloud = await startFakeCloud(answers);
+  const cloud = await startFakeCloud(...args);
   cleanups.push(() => cloud.close());
   return cloud;
+}
+
+/** A simulated device that is connected to obniz Cloud. */
+export async function onlineDevice(
+  ...args: Parameters<typeof startOnlineDevice>
+): Promise<OnlineDevice> {
+  const device = await startOnlineDevice(...args);
+  cleanups.push(() => device.close());
+  return device;
 }
 
 interface Options {
   /** Without it, no server can be reached. */
   cloud?: FakeCloud;
+  /** The device that obniz.js reaches. */
+  online?: OnlineDevice;
   /** Start state of a simulated device. Without it, the real serial ports are used. */
   device?: object;
   /** Runs the CLI in a terminal, where it can ask questions. stdout then has everything. */
   terminal?: boolean;
+  /** What the CLI gets on stdin. */
+  input?: string;
   /** Where the CLI keeps its files. Give the same one to run commands after each other. */
   home?: string;
   env?: Record<string, string | undefined>;
@@ -78,7 +93,11 @@ export function startCli(args: string[], options: Options = {}) {
   ];
   const child = spawn(command[0], command.slice(1), {
     cwd: home,
-    stdio: [options.terminal ? "pipe" : "ignore", "pipe", "pipe"],
+    stdio: [
+      options.terminal || options.input ? "pipe" : "ignore",
+      "pipe",
+      "pipe",
+    ],
     env: {
       ...process.env,
       NODE_USE_SYSTEM_CA: undefined,
@@ -86,7 +105,9 @@ export function startCli(args: string[], options: Options = {}) {
       OBNIZ_TOKEN: undefined,
       API_HOST: "http://127.0.0.1:9/graphql",
       OBNIZIO_HOST: "http://127.0.0.1:9",
+      OBNIZ_SERVER: "ws://127.0.0.1:9",
       ...options.cloud?.env,
+      ...options.online?.env,
       XDG_CONFIG_HOME: path.join(home, "config"),
       APPDATA: path.join(home, "config"),
       XDG_CACHE_HOME: path.join(home, "cache"),
@@ -97,6 +118,7 @@ export function startCli(args: string[], options: Options = {}) {
     },
   });
   cleanups.push(() => child.kill("SIGKILL"));
+  if (options.input) child.stdin?.end(options.input);
 
   const output = { stdout: "", stderr: "" };
   child.stdout?.setEncoding("utf8").on("data", (data) => {
@@ -105,6 +127,7 @@ export function startCli(args: string[], options: Options = {}) {
   });
   child.stderr?.setEncoding("utf8").on("data", (data) => {
     output.stderr += data;
+    child.emit("output");
   });
 
   const device = (): DeviceEvent[] =>
@@ -127,11 +150,12 @@ export function startCli(args: string[], options: Options = {}) {
         resolve({ code, ...output, device: device() }),
       ),
     ),
-    /** Waits until the CLI has written something that matches to stdout. */
+    /** Waits until the CLI has written something that matches. */
     waitFor: (pattern: RegExp) =>
       new Promise<string>((resolve, reject) => {
         const look = () => {
-          const match = pattern.exec(output.stdout);
+          const match =
+            pattern.exec(output.stdout) ?? pattern.exec(output.stderr);
           if (match) resolve(match[0]);
         };
         child.on("output", look);

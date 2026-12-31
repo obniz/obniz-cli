@@ -1,4 +1,4 @@
-import chalk from "chalk";
+import { chalkStderr as chalk } from "chalk";
 import semver from "semver";
 import type { SerialPort } from "serialport";
 import { loadSerialPort } from "../../usb.js";

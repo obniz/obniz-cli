@@ -1,0 +1,7 @@
+{
+  "name": "obniz-cli",
+  "description": "Control real devices with obnizOS, such as an ESP32, and work with obniz Cloud through the command line tool obniz",
+  "author": { "name": "obniz inc" },
+  "homepage": "https://github.com/obniz/obniz-cli",
+  "license": "MIT"
+}

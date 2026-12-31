@@ -1,14 +1,23 @@
 import {
+  ConfigureAppDocument,
   CreateDeviceDocument,
   CreateOperationResultDocument,
   CurrentUserDocument,
   type Document,
   GetDeviceByIdDocument,
+  GetDeviceConnectionDocument,
+  GetDeviceDocument,
+  GetDevicesDocument,
   GetHardwaresDocument,
   GetOperationSettingsDocument,
   GetOperationsDocument,
   GetOsVersionsDocument,
   GetTokenPermissionDocument,
+  InstallAppDocument,
+  OtaDeviceDocument,
+  RegisterDeviceDocument,
+  UninstallAppDocument,
+  UpdateDeviceDocument,
   UpdateOperationSettingStatusDocument,
 } from "../generated/client.js";
 import { getDefaultStorage } from "../storage.js";
@@ -31,15 +40,24 @@ export function getClientSdk(token?: string | null) {
       request(document, {}, authorization);
 
   return {
+    configureApp: call(ConfigureAppDocument),
     createDevice: call(CreateDeviceDocument),
     createOperationResult: call(CreateOperationResultDocument),
     currentUser: callWithout(CurrentUserDocument),
+    getDevice: call(GetDeviceDocument),
     getDeviceById: call(GetDeviceByIdDocument),
+    getDeviceConnection: call(GetDeviceConnectionDocument),
+    getDevices: call(GetDevicesDocument),
     getHardwares: callWithout(GetHardwaresDocument),
     getOperationSettings: call(GetOperationSettingsDocument),
     getOperations: callWithout(GetOperationsDocument),
     getOsVersions: call(GetOsVersionsDocument),
     getTokenPermission: callWithout(GetTokenPermissionDocument),
+    installApp: call(InstallAppDocument),
+    otaDevice: call(OtaDeviceDocument),
+    registerDevice: call(RegisterDeviceDocument),
+    uninstallApp: call(UninstallAppDocument),
+    updateDevice: call(UpdateDeviceDocument),
     updateOperationSettingStatus: call(UpdateOperationSettingStatusDocument),
   };
 }

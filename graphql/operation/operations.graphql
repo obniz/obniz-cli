@@ -9,7 +9,6 @@ query getOperations {
         needPicEvidence
         needLocationNote
         dueDate
-        operationKey
         createdAt
       }
       facilityName

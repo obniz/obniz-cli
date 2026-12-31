@@ -45,7 +45,7 @@ beforeEach(() => {
   sent = [];
   output = [];
   air.connected = [];
-  vi.spyOn(console, "log").mockImplementation((text) => output.push(text));
+  vi.spyOn(console, "error").mockImplementation((text) => output.push(text));
 });
 
 const answerWith = (answer: (path: string, method: string) => Response) =>

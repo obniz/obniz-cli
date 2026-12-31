@@ -1,0 +1,6 @@
+# The answer shows the device as it was before.
+mutation registerDevice($url: String!) {
+  registrateDevice(device: { registrateUrl: $url }) {
+    id
+  }
+}

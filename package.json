@@ -1,14 +1,20 @@
 {
   "name": "obniz-cli",
-  "version": "0.14.0",
-  "description": "CLI to interact with obniz devices and obniz Cloud",
+  "version": "1.0.0",
+  "description": "Control real devices, such as an ESP32 or an obniz Board, from the terminal, scripts and AI agents: pins, sensors, Bluetooth, Lua, files, obnizOS and obniz Cloud",
   "keywords": [
     "obniz",
+    "obnizos",
     "esp32",
     "iot",
+    "gpio",
+    "bluetooth",
+    "lua",
+    "microcontroller",
+    "ai-agent",
     "cli"
   ],
-  "homepage": "https://obniz.com/",
+  "homepage": "https://docs.obniz.com/developer/cli/",
   "bugs": {
     "url": "https://github.com/obniz/obniz-cli/issues"
   },
@@ -22,6 +28,7 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "bin": {
+    "obniz": "dist/cli.js",
     "obniz-cli": "dist/cli.js"
   },
   "files": [
@@ -47,16 +54,16 @@
     "@inquirer/select": "^5.3.2",
     "chalk": "^6.0.1",
     "commander": "^15.1.0",
+    "esptool-js": "^0.8.1",
     "node-wifi": "^2.0.16",
+    "obniz": "5.0.0-beta.1",
     "open": "^11.0.4",
     "ora": "^10.0.0",
     "semver": "^7.8.6",
     "zod": "^4.6.7"
   },
   "optionalDependencies": {
-    "@9wick/adafruit-webserial-esptool": "6.0.0-beta.8",
-    "@9wick/node-web-serial-ponyfill": "0.5.3-beta.4",
-    "serialport": "^12.0.0"
+    "serialport": "^13.0.0"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -69,7 +76,9 @@
     "prettier": "^3.10.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.77.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wasmoon": "^1.16.0",
+    "ws": "^8.23.4"
   },
   "overrides": {
     "graphql-config": {

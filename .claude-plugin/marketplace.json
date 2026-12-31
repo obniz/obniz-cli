@@ -1,0 +1,14 @@
+{
+  "name": "obniz",
+  "description": "Plugins for working with obniz devices",
+  "owner": {
+    "name": "obniz inc"
+  },
+  "plugins": [
+    {
+      "name": "obniz-cli",
+      "source": "./",
+      "description": "Control real devices with obnizOS, such as an ESP32, and work with obniz Cloud through the command line tool obniz"
+    }
+  ]
+}

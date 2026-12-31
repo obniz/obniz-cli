@@ -1,0 +1,6 @@
+# The device in the answer still has the settings of the app, so only the ID is of use.
+mutation uninstallApp($id: String!) {
+  uninstallApp(uninstall: { obniz: { id: $id } }) {
+    id
+  }
+}
