@@ -2,7 +2,7 @@
 
 [English](./README.md)
 
-obniz-cli は obniz のコマンドラインツールです。ESP32 などのデバイスへの obnizOS の書き込みと、Wi-Fi などのネットワーク設定を行います。1 台だけの設定から、数千台をまとめて生産する場合まで使えます。デバイスの一覧、接続状況の確認、設定の変更、OS の更新、アプリのインストールなど、obniz Cloud の操作もできます。
+obniz-cli は obniz のコマンドラインツールです。ESP32 などのデバイスへの obnizOS の書き込みと、Wi-Fi などのネットワーク設定を行います。1 台だけの設定から、数千台をまとめて生産する場合まで使えます。デバイスの一覧、接続状況の確認、設定の変更、OS の更新、アプリのインストールなど、obniz Cloud の操作もできます。JavaScript でデバイスを動かすこともできます。
 
 obniz について: https://obniz.com/
 
@@ -16,6 +16,12 @@ obniz os flash-create -p AUTO --config ./wifi-config.json
 
 ```shell
 obniz device list --offline
+```
+
+次の例では、手元の JavaScript でデバイスを動かし、結果を表示します。
+
+```shell
+obniz run 1234-5678 ./measure.mjs
 ```
 
 ## インストール
@@ -47,6 +53,19 @@ npm install -g obniz-cli
 | `device register`    | デバイスの QR コードを使って、自分のデバイスとして登録する       |
 | `device update`      | デバイスの設定を変える                                           |
 | `device ota`         | オンラインのデバイスの obnizOS を、ネットワーク経由で更新する    |
+| **デバイスの操作**   |                                                                  |
+| `run`                | デバイスを動かす JavaScript ファイルを実行する                   |
+| `io read`            | ピンがオンかオフかを表示する                                     |
+| `io write`           | ピンをオンまたはオフにする                                       |
+| `ad read`            | ピンの電圧を表示する                                             |
+| `pwm write`          | ピンに PWM 信号を出す                                            |
+| `i2c read`           | I2C につながった部品から読み取る                                 |
+| `i2c write`          | I2C につながった部品に書き込む                                   |
+| `uart read`          | UART に届いた内容を表示する                                      |
+| `uart write`         | UART に文字列を送る                                              |
+| `display print`      | ディスプレイに文字を表示する                                     |
+| `display clear`      | ディスプレイを消す                                               |
+| `ble scan`           | デバイスの周りにある Bluetooth LE 機器の一覧を表示する           |
 | **アプリ**           |                                                                  |
 | `app install`        | デバイスにアプリをインストールする                               |
 | `app config`         | デバイスに入っているアプリの設定を変える                         |
@@ -159,6 +178,44 @@ obniz api query @request.graphql --variables '{"id": "1234-5678"}'
 ```
 
 `api query` は、何かを変える問い合わせを受け付けません。変更には `api mutate` を使います。確認はせず、すぐに実行します。
+
+## デバイスの操作
+
+`run` は、デバイスを動かす JavaScript ファイルを実行します。[obniz.js](https://docs.obniz.com/reference/sdk/) を使いますが、別にインストールする必要はありません。コードは手元のマシンで動きます。デバイスは、オンラインであればどこにあってもかまいません。
+
+```js
+// measure.mjs
+export default async (obniz) => {
+  obniz.io0.output(true);
+  await obniz.wait(1000);
+  return await obniz.ad1.getWait();
+};
+```
+
+```shell
+obniz run 1234-5678 ./measure.mjs
+```
+
+ファイルでは関数を 1 つ `export` します。関数には、接続済みのデバイスが渡されます。関数が返した値は表示されます。関数が終わるとデバイスはリセットされ、出力はすべてオフになります。コードの中で `obniz.resetOnDisconnect(false)` を呼ぶと、そのまま残ります。
+
+60 秒たつと止まります。`--timeout` で変えられます。何も待たずに動き続けるコードは時間では止まらないので、Ctrl+C で止めてください。
+
+1 つの操作だけなら、ファイルなしでできます。
+
+```shell
+obniz io write 1234-5678 0 on
+obniz ad read 1234-5678 1
+obniz i2c read 1234-5678 0x68 2 --sda 4 --scl 5
+obniz ble scan 1234-5678
+```
+
+これらのコマンドは、デバイスをそのままの状態で残します。オンにしたピンは、コマンドが終わってもオンのままです。
+
+アクセストークンのあるデバイスを操作するには、`device_control` の権限が必要です。権限は `obniz auth status` で確かめられます。サインインにはまだこの権限がないので、権限のある [API キー](#api-キー)を使ってください。
+
+1 台のデバイスに同時に接続できるプログラムは、初期設定では 1 つだけです。アプリなどが使っている間は、終了コード 7 で終わります。obniz Cloud のデバイスの設定にある「API最大同時接続数」で増やせます。
+
+Bluetooth LE を使えるのは obnizOS 3 から 7 までです。ベータ版の obnizOS 8 では、まだ使えません。
 
 ## シリアルポート
 
@@ -298,11 +355,21 @@ obniz-cli が質問するのは、端末で実行したときだけです。そ�
 | 4          | 見つからない                     |
 | 5          | デバイスがオフライン             |
 | 6          | 時間切れ                         |
+| 7          | デバイスが使用中                 |
 | 130        | Ctrl+C で中止した                |
 
 ### コーディングエージェントから使う
 
-読み取るコマンドと変更するコマンドが分かれているので、エージェントに読み取りだけを許可できます。Claude Code では、次の許可ルールでそうなります。
+`obniz run` があれば、エージェントはコードを書き、実機で動かし、結果を見て直せます。Claude Code には、デバイスの扱い方を伝える Skill を用意しています。
+
+```shell
+claude plugin marketplace add obniz/obniz-cli
+claude plugin install obniz-cli@obniz
+```
+
+ほかのエージェントでは、[Skill のフォルダー](./skills/obniz)を、そのエージェントが Skill を読む場所にコピーしてください。
+
+読み取るコマンドと変更するコマンドが分かれているので、読み取りだけを許可し、実物が動く操作は毎回確認する、という使い方ができます。Claude Code では、次の許可ルールでそうなります。
 
 ```json
 {
@@ -313,6 +380,14 @@ obniz-cli が質問するのは、端末で実行したときだけです。そ�
       "Bash(obniz device watch *)",
       "Bash(obniz operation list *)",
       "Bash(obniz operation show *)"
+    ],
+    "ask": [
+      "Bash(obniz run *)",
+      "Bash(obniz io *)",
+      "Bash(obniz pwm *)",
+      "Bash(obniz i2c *)",
+      "Bash(obniz uart *)",
+      "Bash(obniz display *)"
     ]
   }
 }

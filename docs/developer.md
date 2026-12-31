@@ -19,6 +19,7 @@ npm ci
 | `npm run lint`                     | 書式、ESLint、型を確かめる                            |
 | `npm run format`                   | 書式と、ESLint で直せるものを直す                     |
 | `npm run codegen`                  | obniz Cloud の API の型を作り直す                     |
+| `claude --plugin-dir .`            | 手元の Skill を Claude Code で試す                    |
 
 ## 構成
 
@@ -29,6 +30,7 @@ npm ci
 | `src/command`        | コマンド。`defineCommand()` で定義し、`command/index.ts` に並べる |
 | `src/libs/obnizio`   | obniz Cloud の API とサインイン                                   |
 | `src/libs/os`        | obnizOS の書き込みと設定                                          |
+| `skills/obniz`       | Claude Code 用の Skill。`.claude-plugin` がプラグインとして配る   |
 | `src/libs/generated` | `graphql` にある問い合わせから作られるファイル。直接は変えない    |
 | `src/index.ts`       | このパッケージを `import` するプログラムに公開するもの            |
 
@@ -37,6 +39,10 @@ npm ci
 - `run()` は結果を返し、`show()` がそれを標準出力に表示します。`show()` のあるコマンドには `--json` が付きます。途中経過は `getLogger()` か `startSpinner()` で標準エラー出力に出します。
 - 元に戻せないことをするコマンドには `question()` を付けます。実行の前に確認し、`--yes` で省略できます。
 - 失敗は `CliError` で投げます。終了コードも一緒に指定します（`src/errors.ts`）。
+- デバイスの操作は、すべて `src/libs/obnizio/control.ts` の `control()` を通して行います。obniz.js は、閉じる直前の命令を捨て、接続できなかった理由を返さず、時間の制限なしに待つことがあるので、そこで補っています。
+- `run` は終了時にデバイスをリセットし、ほかの操作は状態を残します。リセットするかどうかはデバイスごとに obniz Cloud が覚えているので、接続のたびに必ず指定します。
+- コマンドを変えたら `skills/obniz/SKILL.md` も合わせます。
+- obnizOS 8 の Bluetooth LE には obniz.js 5 が必要です。正式版が出て上げるときは、`src/command/control/ble.ts` の確認と、README と Skill の「3 から 7 まで」を外します。
 - USB 用のパッケージはネイティブコードを含み、入らない環境もあるので、`src/libs/usb.ts` から必要なときだけ読み込みます。
 
 ## テスト
@@ -45,6 +51,7 @@ npm ci
 
 - `test/support/fake_device.mjs` は、シリアルポートにつながった ESP32 の代わりです。ブートローダーと obnizOS のコンソールのように答え、書き込まれた内容を記録します。
 - `test/support/fake_cloud.mjs` は、obniz Cloud の API の代わりです。
+- `test/support/online_device.mjs` は、obniz.js の接続先と、そこにつながったデバイスの代わりです。届いた命令を記録します。
 - `test/terminal.test.ts` は端末の中で動かすために Python 3 を使います。
 
 書き込みやデバイスとのやり取りを変えたときは、実物のデバイスでも確かめてください。
@@ -55,4 +62,5 @@ npm ci
 | --------------------- | ---------------------------------------- |
 | `API_HOST`            | GraphQL API の URL                       |
 | `OBNIZIO_HOST`        | サインインに使う obniz Cloud の URL      |
+| `OBNIZ_SERVER`        | デバイスの操作に使う WebSocket の URL    |
 | `APP_ID`、`APP_TOKEN` | サインインに使う WebApp の ID とトークン |

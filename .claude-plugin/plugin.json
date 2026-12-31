@@ -1,0 +1,7 @@
+{
+  "name": "obniz-cli",
+  "description": "Work with obniz devices and obniz Cloud through the command line tool obniz",
+  "author": { "name": "obniz inc" },
+  "homepage": "https://github.com/obniz/obniz-cli",
+  "license": "MIT"
+}

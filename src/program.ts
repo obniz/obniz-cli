@@ -29,7 +29,8 @@ Exit codes:
   3  not signed in, or no permission
   4  not found
   5  the device is offline
-  6  time is up`;
+  6  time is up
+  7  the device is in use by another program`;
 
 export async function runProgram(argv: string[]): Promise<void> {
   const args = normalize(argv);
@@ -46,6 +47,9 @@ export function buildProgram(): Program {
     .helpOption("-h, --help", "show help")
     .helpCommand(false)
     .configureHelp({
+      // In the order of the commands. By default, those with one word come first.
+      groupItems: (_, items, getGroup) =>
+        Help.prototype.groupItems(items, items, getGroup),
       // The full name of every command at once, instead of one word after the other.
       subcommandTerm: (sub) =>
         sub.parent?.parent ? `${sub.parent.name()} ${sub.name()}` : sub.name(),
@@ -68,11 +72,12 @@ export function buildProgram(): Program {
 
 function addCommand(program: Program, command: Command) {
   const [noun, verb] = command.name.split(" ");
-  const parent =
-    program.commands.find((sub) => sub.name() === noun) ??
-    program.command(noun).usage("<command> [options]");
+  const parent = !verb
+    ? program
+    : (program.commands.find((sub) => sub.name() === noun) ??
+      program.command(noun).usage("<command> [options]"));
   const sub = parent
-    .command(verb)
+    .command(verb ?? noun)
     .helpGroup(command.group)
     .summary(command.summary)
     .description(command.description ?? command.summary);
@@ -133,17 +138,18 @@ function normalize(argv: string[]): string[] {
   if (args[0] === "help") args = [...args.slice(1), "--help"];
 
   for (const [index, arg] of args.entries()) {
-    const words = `${arg} ${args[index + 1]}`;
+    const spellings = [arg, `${arg} ${args[index + 1]}`];
     const command = commands.find(
-      ({ name, formerName }) => arg === formerName || words === name,
+      ({ name, formerName }) => spellings.includes(name) || arg === formerName,
     );
     if (!command) continue;
     const former = arg === command.formerName;
+    const words = command.name.split(" ");
     return [
-      ...command.name.split(" "),
+      ...words,
       // Options before the command: obniz-cli --token xxx os:list
       ...args.slice(0, index),
-      ...args.slice(index + (former ? 1 : 2)),
+      ...args.slice(index + (former ? 1 : words.length)),
       // It did not ask in earlier versions, and scripts use it.
       ...(former && command.question ? ["--yes"] : []),
     ];

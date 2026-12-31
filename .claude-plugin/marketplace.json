@@ -1,0 +1,14 @@
+{
+  "name": "obniz",
+  "description": "Plugins for working with obniz devices",
+  "owner": {
+    "name": "obniz inc"
+  },
+  "plugins": [
+    {
+      "name": "obniz-cli",
+      "source": "./",
+      "description": "Work with obniz devices and obniz Cloud through the command line tool obniz"
+    }
+  ]
+}
