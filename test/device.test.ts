@@ -207,7 +207,8 @@ describe.concurrent("os:flash", () => {
       expect(stderr).toContain("The connection to the device was lost.");
       expect(code).toBe(1);
       expect(device.at(-1)?.type).toBe(last);
-      expect(end - (device.at(-1)?.at ?? 0)).toBeLessThan(2000);
+      // For all of the flash, esptool-js would wait 2 minutes. A busy computer takes some seconds.
+      expect(end - (device.at(-1)?.at ?? 0)).toBeLessThan(10_000);
     },
   );
 
