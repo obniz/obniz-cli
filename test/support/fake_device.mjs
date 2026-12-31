@@ -1,4 +1,4 @@
-// A simulated ESP32 on a simulated USB serial port.
+// A simulated ESP32 or ESP32-C3 on a simulated USB serial port.
 //
 // Load it into the CLI with `node --import test/support/fake_device.mjs dist/cli.js ...`.
 // It replaces only the lowest layer (the serial binding), so the flashing library, the
@@ -12,6 +12,9 @@
 //   devicekey  key that is already stored on the device
 //   silent     the device never answers (not in boot mode, wrong cable ...)
 //   failAt     flash offset whose write is answered with an error
+//   garbleAt   flash offset where something else arrives in the flash than what was sent
+//   slow       the connection works only at the speed that it starts with
+//   chip       "esp32c3": an ESP32-C3 on its own USB port. Otherwise an ESP32 behind a USB chip
 //   unplugAt   flash offset, or "all" for os:erase: the cable is pulled out while this is erased
 //   prints     text that obnizOS writes as soon as the port is open
 //   unplugged  no serial port at all
@@ -35,11 +38,17 @@ const log = (type, detail = {}) =>
   );
 const sha1 = (data) => createHash("sha1").update(data).digest("hex");
 
+const isC3 = start.chip === "esp32c3";
+const PARTITIONS = {
+  [isC3 ? 0 : 0x1000]: "bootloader",
+  0x8000: "partition",
+  0x10000: "app",
+};
 const ROM_BAUD = 115200;
-const SPI_CMD = 0x3ff42000;
-const SPI_W0 = SPI_CMD + 0x80;
+const SPI_CMD = isC3 ? 0x60002000 : 0x3ff42000;
+const SPI_W0 = SPI_CMD + (isC3 ? 0x58 : 0x80);
 const registers = new Map([
-  [0x40001000, 0x00f01d83], // chip magic: ESP32
+  [0x40001000, isC3 ? 0x6921506f : 0x00f01d83], // tells what chip it is
   [0x3ff5a004, 0xc4123456], // MAC address
   [0x3ff5a008, 0x0000240a],
 ]);
@@ -47,6 +56,7 @@ const registers = new Map([
 const chip = {
   mode: start.prints ? "app" : "off", // off, rom, stub, app
   baud: ROM_BAUD,
+  portBaud: ROM_BAUD, // the speed at the other end of the cable
   signals: { dtr: false, rts: false },
   port: null, // the open port, if any
   unplug: null, // pulls the cable out
@@ -54,6 +64,7 @@ const chip = {
   escaped: false,
   region: null, // flash region being written
   flash: new Set(start.flashed ? ["bootloader", "app", "partition"] : []),
+  written: new Map(), // the data at each offset
   devicekey: start.devicekey || null,
   console: "",
   input: "",
@@ -68,7 +79,8 @@ function send(data) {
 
 function receive(data) {
   // A wrong speed reaches a real chip as noise.
-  if (start.silent || chip.port.openOptions.baudRate !== chip.baud) return;
+  if (start.silent || chip.portBaud !== chip.baud) return;
+  if (start.slow && chip.baud !== ROM_BAUD) return;
   if (chip.mode === "app") return consoleInput(data.toString("utf8"));
   if (chip.mode === "off") return;
   for (const byte of data) {
@@ -88,11 +100,20 @@ function receive(data) {
 // RTS holds the chip in reset, DTR selects the bootloader when the reset ends.
 function setSignals(next) {
   const before = chip.signals;
-  chip.signals = {
-    dtr: next.dtr ?? before.dtr,
-    rts: next.rts ?? before.rts,
-  };
-  if (before.rts && !chip.signals.rts) boot(chip.signals.dtr ? "rom" : "app");
+  const now = { dtr: Boolean(next.dtr), rts: Boolean(next.rts) };
+  chip.signals = now;
+  if (isC3) setOwnUsbSignals(before, now);
+  else if (before.rts && !now.rts) boot(now.dtr ? "rom" : "app");
+}
+
+// On the USB port of the chip itself, RTS without DTR is the reset, and DTR without RTS selects
+// the bootloader for the next one.
+function setOwnUsbSignals(before, now) {
+  const isReset = ({ dtr, rts }) => rts && !dtr;
+  if (!now.rts) chip.bootloaderNext = now.dtr;
+  if (isReset(now) && !isReset(before)) {
+    boot(chip.bootloaderNext ? "rom" : "app");
+  }
 }
 
 function boot(mode) {
@@ -141,9 +162,16 @@ function command(request) {
   };
 
   switch (op) {
-    case 0x08: // SYNC: the ROM answers eight times
-      for (let i = 0; i < 8; i++) reply();
+    case 0x08: // SYNC: the ROM answers eight times, and never with 0 as the stub does
+      for (let i = 0; i < 8; i++) reply(0x20120707);
       return;
+    case 0x14: {
+      // GET_SECURITY_INFO, which has the number of the chip. The ESP32 does not know it.
+      if (!isC3) return send(packet(0, 0, [1, 0x05]));
+      const info = Buffer.alloc(20);
+      info.writeUInt32LE(5, 12);
+      return reply(0, [...info, ...ok()]);
+    }
     case 0x0a: // READ_REG
       return reply(registers.get(word(0)) ?? 0);
     case 0x09: // WRITE_REG
@@ -182,11 +210,19 @@ function command(request) {
       // FLASH_DEFL_END
       const data = inflateSync(Buffer.concat(chip.region.data));
       const { offset, size } = chip.region;
-      const names = { 0x0: "bootloader", 0x1000: "bootloader" };
-      const name = { ...names, 0x8000: "partition", 0x10000: "app" }[offset];
+      if (start.garbleAt === offset) data[0] ^= 1;
+      chip.written.set(offset, data);
+      const name = PARTITIONS[offset];
       chip.flash.add(name);
       log("write", { name, offset, size, sha1: sha1(data) });
       return reply();
+    }
+    case 0x13: {
+      // SPI_FLASH_MD5
+      const data = chip.written.get(word(0)).subarray(0, word(1));
+      const md5 = createHash("md5").update(data).digest();
+      log("verify", { offset: word(0), size: word(1) });
+      return reply(0, [...md5, ...ok()]);
     }
     case 0xd0: // ERASE_FLASH
       chip.flash.clear();
@@ -251,12 +287,18 @@ function consoleInput(text) {
 
 // ---------- plug it in ----------
 
-if (!start.unplugged) MockBinding.createPort(path, { manufacturer: "fake" });
+if (!start.unplugged) {
+  MockBinding.createPort(path, {
+    manufacturer: "fake",
+    ...(isC3 ? { vendorId: "303a", productId: "1001" } : {}),
+  });
+}
 const binding = SerialPort.binding;
 binding.list = SerialPort.list = () => MockBinding.list();
 binding.open = async (options) => {
   const port = await MockBinding.open(options);
   chip.port = port;
+  chip.portBaud = options.baudRate;
   log("open", { baud: options.baudRate });
 
   // An open port keeps the program running.
@@ -283,6 +325,7 @@ binding.open = async (options) => {
   port.read = (...args) => Promise.race([pulled, read.apply(port, args)]);
   port.write = whilePlugged((data) => receive(Buffer.from(data)));
   port.set = whilePlugged(setSignals);
+  port.update = whilePlugged(({ baudRate }) => (chip.portBaud = baudRate));
   if (start.prints) setTimeout(printSlowly, 50, Buffer.from(start.prints));
   return port;
 };

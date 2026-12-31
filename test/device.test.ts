@@ -70,12 +70,14 @@ describe.concurrent("os:flash", () => {
   test("puts the bootloader of an esp32c3 at the start of the flash", async () => {
     const { code, device } = await runCli(
       ["os:flash", "-p", PORT, "-h", "esp32c3", "-v", "7.0.0"],
-      { cloud: await fakeCloud(), device: NEW },
+      { cloud: await fakeCloud(), device: { chip: "esp32c3" } },
     );
     expect(code).toBe(0);
-    expect(device.find(({ type }) => type === "write")).toMatchObject(
+    expect(device.filter(({ type }) => type === "write")).toMatchObject([
       written("bootloader", 0),
-    );
+      written("app", 0x10000),
+      written("partition", 0x8000),
+    ]);
   });
 
   test("writes the device key and the network settings after it", async () => {
@@ -84,8 +86,9 @@ describe.concurrent("os:flash", () => {
       { cloud: await fakeCloud(), device: NEW },
     );
     expect(code).toBe(0);
-    expect(types(device).slice(-7)).toEqual([
+    expect(types(device).slice(-8)).toEqual([
       "write",
+      "verify",
       "open",
       "boot",
       "devicekey",
@@ -144,7 +147,7 @@ describe.concurrent("os:flash", () => {
       cloud: await fakeCloud(),
       device: { silent: true },
     });
-    expect(stderr).toContain("Couldn't sync to ESP");
+    expect(stderr).toContain("Failed to connect with the device");
     expect(code).toBe(1);
   });
 
@@ -177,6 +180,34 @@ describe.concurrent("os:flash", () => {
     const { code, device } = await cli.finished;
     expect(code).toBe(0);
     expect(types(device).filter((type) => type === "write")).toHaveLength(3);
+  });
+
+  test("goes back to the first speed if the connection is too bad for more", async () => {
+    const { code, device } = await runCli(["os:flash", "-p", PORT], {
+      cloud: await fakeCloud(),
+      device: { slow: true },
+    });
+    expect(code).toBe(0);
+    expect(types(device).slice(0, 7)).toEqual([
+      "open",
+      "boot",
+      "stub",
+      "baud",
+      "open",
+      "boot",
+      "stub",
+    ]);
+    expect(types(device).filter((type) => type === "write")).toHaveLength(3);
+  });
+
+  test("ends with 1 if the flash has something else than what was sent", async () => {
+    const { code, stderr, device } = await runCli(["os:flash", "-p", PORT], {
+      cloud: await fakeCloud(),
+      device: { garbleAt: 0x10000 },
+    });
+    expect(stderr).toContain("MD5 of file does not match data in flash");
+    expect(code).toBe(1);
+    expect(device.at(-1)).toMatchObject({ type: "verify", offset: 0x10000 });
   });
 
   test("ends with 1 if the device refuses a write", async () => {
@@ -340,14 +371,7 @@ describe.concurrent("os:flash-create", () => {
       expect(stderr).toContain("message of the API");
       expect(code).toBe(expected);
       // It has been restarted in its normal mode.
-      expect(types(device)).toEqual([
-        "open",
-        "boot",
-        "stub",
-        "baud",
-        "open",
-        "boot",
-      ]);
+      expect(types(device)).toEqual(["open", "boot", "stub", "baud", "boot"]);
       expect(device.at(-1)).toMatchObject({ type: "boot", mode: "app" });
     },
   );

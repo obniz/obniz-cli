@@ -63,7 +63,7 @@ describe
 
     test.each([
       ["os:log", { prints: "started" }, /started/],
-      ["os:erase", { silent: true }, /hard reset/],
+      ["os:erase", { silent: true }, /Erasing/],
       ["os:config -d 12345678&k", { flashed: true }, /Setting Devicekey/],
     ])("Ctrl+C stops %s at once", async (command, device, shown) => {
       const args = [...command.split(" "), "-p", PORT];

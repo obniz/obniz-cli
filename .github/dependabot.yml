@@ -13,9 +13,6 @@ updates:
         applies-to: security-updates
         patterns: ["*"]
     ignore:
-      # Has to be the version that @9wick/node-web-serial-ponyfill uses.
-      - dependency-name: serialport
-        update-types: ["version-update:semver-major"]
       # Has to be the oldest Node.js version that package.json allows.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]
