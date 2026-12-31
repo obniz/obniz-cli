@@ -10,13 +10,14 @@ obnizOS の入ったデバイス（ESP32、obniz Board、ゲートウェイな�
 obniz device list --online               # オンラインのデバイスを一覧にする
 obniz ad read 1234-5678 0                # ピン 0 の電圧を読む
 obniz run 1234-5678 measure.mjs          # 手元の JavaScript でデバイスを動かす
+obniz lua run 1234-5678 main.lua         # 書いた Lua をデバイスの中で試す
 obniz lua write 1234-5678 main.lua       # デバイスだけで動くプログラムを入れる
 obniz storage push 1234-5678 files       # デバイスにファイルをコピーする
-obniz device ota 1234-5678               # ネットワーク経由で obnizOS を更新する
+obniz device ota 1234-5678,8765-4321     # 2 台の obnizOS を更新する
 ```
 
 - [デバイスを操作する](#デバイスを操作する): ピンの操作、センサーの読み取り、Bluetooth 機器の検出、自分のコードの実行、Lua とファイルの書き込み
-- [デバイスを管理する](#デバイスを管理する): 一覧、接続の監視、設定の変更、obnizOS の更新、アプリのインストール
+- [デバイスを管理する](#デバイスを管理する): 一覧、接続の監視、設定の変更、obnizOS の更新、アプリのインストール。1 台でも、まとめてでも
 - [obnizOS を書き込む](#obnizos-を書き込む): ケーブルでつないだデバイスの準備。1 台から数千台まで
 - [AI エージェントから使う](#ai-エージェントから使う): エージェントが書いたコードを、実物のデバイスで試す
 - [スクリプトから使う](#スクリプトから使う): JSON と終了コード
@@ -50,7 +51,11 @@ ID         STATE    HARDWARE  OBNIZOS  DESCRIPTION
 2345-6789  offline  m5stickc  7.0.0    garage
 ```
 
-`obniz --help` でコマンドの一覧、`obniz <コマンド> --help` でそのコマンドのオプションが表示されます。
+`obniz --help` でコマンドの一覧、`obniz <コマンド> --help` でそのコマンドのオプションが表示されます。Tab キーで補完することもできます。zsh では、次の行を `~/.zshrc` の最後に加えてください。bash と PowerShell での書き方は `obniz completion --help` で確認できます。
+
+```shell
+eval "$(obniz completion zsh)"
+```
 
 パッケージの名前は `obniz-cli`、コマンドの名前は `obniz` です。インストールせずに使うときは `npx obniz-cli` とします。`npx obniz` は JavaScript ライブラリの [obniz.js](https://github.com/obniz/obniz) を指すため、このツールは動きません。パッケージは、コンテナのように USB のない環境にもインストールできます。
 
@@ -162,7 +167,7 @@ Connected to 1234-5678 (iekilo1, obnizOS 8.0.0). Ctrl+D ends it.
 { free = 569344, total = 577536, used = 8192 }
 ```
 
-`lua write` は、ファイルをデバイスに保存して動かします。その後は、電源が入るたびに動きます。
+`lua run` は、ファイルを保存せずにデバイスで実行し、出力を表示します。Ctrl+C を押すまで続きます。
 
 ```lua
 -- main.lua: io1 がオンの間、io2 をオンにする
@@ -174,22 +179,31 @@ on_offline_loop = follow
 ```
 
 ```shell
+obniz lua run 1234-5678 main.lua
+```
+
+Lua でエラーが起きたときも終わり、原因の行が表示されます。
+
+```
+error: main.lua:4: ')' expected (to close '(' at line 3) near 'end'
+```
+
+終わるとデバイスはリセットされ、すべての出力が止まります。そして、保存してある Lua がまた動き始めます。Lua の出力が届くのは、Lua の処理に切れ目があるときだけです。自分でループを書かずに、この例のように `on_online_loop()` を使ってください。
+
+`lua write` は、ファイルをデバイスに保存して動かします。その後は、電源が入るたびに動きます。
+
+```shell
 obniz lua write 1234-5678 main.lua
 ```
 
-動かないときは、原因の行が表示されます。
-
-```
-error: main.lua is saved, but it does not run. main.lua:4: ')' expected (to close '(' at line 3) near 'end'
-```
-
-`lua repl` には obnizOS 7.1 以降が必要です。`lua write` には、obnizOS 7 以降と、[ファイルを保存できるデバイス](https://docs.obniz.com/ja/reference/common/plugin/storage)が必要です。
+`lua repl` と `lua run` には obnizOS 7.1 以降が必要です。`lua write` には、obnizOS 7 以降と、[ファイルを保存できるデバイス](https://docs.obniz.com/ja/reference/common/plugin/storage)が必要です。
 
 ### ファイルをコピーする
 
-Lua からは、デバイスに保存したファイルも読み書きできます。次のコマンドで、手元との間でファイルをコピーします。
+Lua からは、デバイスに保存したファイルも読み書きできます。次のコマンドで、ファイルの一覧を表示したり、手元との間でコピーしたりできます。
 
 ```shell
+obniz storage list 1234-5678
 obniz storage pull 1234-5678 backup
 obniz storage push 1234-5678 files
 ```
@@ -251,6 +265,28 @@ obniz device update 1234-5678 --description "living room" --metadata floor=2
 obniz device ota 1234-5678
 ```
 
+`device reboot` は、オンラインのデバイスを再起動し、つながり直すまで待ちます。
+
+```shell
+obniz device reboot 1234-5678
+```
+
+### 複数のデバイスをまとめて操作する
+
+デバイスを操作するコマンドのほとんどは、コンマで区切って複数のデバイスを指定できます。
+
+```shell
+obniz device reboot 1234-5678,8765-4321
+```
+
+`-` を指定すると、標準入力から読み取ります。次の例は、オンラインのすべてのデバイスの obnizOS を更新します。
+
+```shell
+obniz device list --online --ids | obniz device ota - --yes
+```
+
+出力の各行には、どのデバイスのものかが表示されます。途中で失敗したデバイスがあっても、残りのデバイスの処理は続きます。失敗したデバイスは、最後の行にまとめて表示されます。`run`、`lua run`、`lua repl`、`device watch`、`storage pull` で指定できるのは 1 台だけです。
+
 ### アプリ
 
 `app` は、デバイスへのアプリのインストール、設定の変更、アンインストールを行います。
@@ -282,7 +318,7 @@ obniz api query @request.graphql --variables '{"id": "1234-5678"}'
 obniz os flash -p AUTO --hardware esp32w --id 1234-5678 --config wifi.json
 ```
 
-`-p AUTO` は、デバイスらしいポートを自動で選びます。すべてのポートは `obniz os ports` で、obnizOS のあるハードウェアは `obniz os list` で確認できます。`wifi.json` の書き方は[設定例](./example_config.json)を参照してください。
+`-p AUTO` は、デバイスらしいポートを自動で選びます。すべてのポートは `obniz os ports` で、obnizOS のあるハードウェアは `obniz os list` で確認できます。つないだボードのチップに合わない種類を選んだときは、何も書き込まずに終わります。`wifi.json` の書き方は[設定例](./example_config.json)を参照してください。
 
 生産に使うコマンドもあります。`os flash-create` は、obniz Cloud にデバイスを作成し、オペレーションから設定を読み込みます。`os config-via-wifi` は、ネットワーク設定をたくさんのデバイスに送ります。詳しくは「[obnizOS を書き込む](./docs/os-ja.md)」を参照してください。
 
@@ -291,8 +327,10 @@ obniz os flash -p AUTO --hardware esp32w --id 1234-5678 --config wifi.json
 結果は標準出力に出ます。途中経過やエラーメッセージは標準エラー出力に出ます。`--json` を付けると、結果が JSON になります。
 
 ```shell
-obniz device list --offline --json | jq -r '.[].id'
+obniz device list --offline --json | jq -r '.[] | .id + " " + .description'
 ```
+
+複数のデバイスを指定したときは、デバイスごとの `id` と `result` の一覧になります。失敗したデバイスには、`result` の代わりに `error` と `exitCode` が入ります。
 
 obniz CLI が質問するのは、端末で実行したときだけです。それ以外では、足りないオプションを表示して終わります。消去や再起動を行うコマンドは、始める前に確認します。`--yes` を付けると確認しません。
 
@@ -344,8 +382,10 @@ obniz device list
 | `display print`      | ディスプレイに文字を表示する                                     |
 | `display clear`      | ディスプレイを消す                                               |
 | `ble scan`           | デバイスの周りにある Bluetooth LE 機器の一覧を表示する           |
+| `lua run`            | Lua のファイルを、保存せずにデバイスで実行する                   |
 | `lua write`          | Lua のファイルをデバイスに保存し、動かす                         |
 | `lua repl`           | デバイスで Lua を 1 行ずつ実行する                               |
+| `storage list`       | デバイスのファイルの一覧を表示する                               |
 | `storage pull`       | デバイスのすべてのファイルをフォルダーにコピーする               |
 | `storage push`       | デバイスのファイルを、フォルダーの中身と同じにする               |
 | `storage format`     | デバイスのファイルをすべて消す                                   |
@@ -356,6 +396,7 @@ obniz device list
 | `device register`    | デバイスの QR コードを使って、自分のデバイスとして登録する       |
 | `device update`      | デバイスの設定を変える                                           |
 | `device ota`         | オンラインのデバイスの obnizOS を、ネットワーク経由で更新する    |
+| `device reboot`      | オンラインのデバイスを再起動し、つながり直すまで待つ             |
 | **アプリ**           |                                                                  |
 | `app install`        | デバイスにアプリをインストールする                               |
 | `app config`         | デバイスに入っているアプリの設定を変える                         |
@@ -379,6 +420,8 @@ obniz device list
 | `auth login`         | ブラウザで obniz Cloud にサインインする                          |
 | `auth logout`        | サインアウトする                                                 |
 | `auth status`        | サインイン中のユーザーと権限を表示する                           |
+| **シェル**           |                                                                  |
+| `completion`         | Tab キーでコマンドを補完するためのスクリプトを表示する           |
 
 `os:flash` のような以前の名前も[使えます](#以前の書き方)。
 

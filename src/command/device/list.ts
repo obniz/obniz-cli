@@ -57,9 +57,13 @@ export const DeviceListCommand = defineCommand({
         .positive()
         .optional(),
     ),
+    ids: option(
+      { flags: "--ids", help: "print only the obnizIDs" },
+      z.boolean().default(false),
+    ),
     ...tokenOption,
   },
-  async run({ token, online, offline, limit, ...conditions }) {
+  async run({ token, online, offline, limit, ids, ...conditions }) {
     if (online && offline) {
       throw new CliError(
         "Give either --online or --offline, not both.",
@@ -85,10 +89,12 @@ export const DeviceListCommand = defineCommand({
       if (matches(device)) devices.push(device);
       if (devices.length === limit) break;
     }
-    return devices;
+    return ids ? devices.map(({ id }) => id) : devices;
   },
-  show(devices) {
-    if (!devices.length) return getLogger().log("No devices.");
+  show(found) {
+    if (!found.length) return getLogger().log("No devices.");
+    const devices = found.filter((device) => typeof device !== "string");
+    if (!devices.length) return console.log(found.join("\n"));
     printTable([
       ["ID", "STATE", "HARDWARE", "OBNIZOS", "DESCRIPTION"],
       ...devices.map((device) => [

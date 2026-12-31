@@ -44,7 +44,7 @@ Flashing obnizOS :  Flashed
 1234-5678 is on /dev/tty.usbserial-0001 with obnizOS 7.1.0 for m5stickc.
 ```
 
-- `--hardware` はハードウェアの種類です。省略すると `esp32w` になります。一覧は `obniz os list` で確認できます。
+- `--hardware` はハードウェアの種類です。省略すると `esp32w` になります。一覧は `obniz os list` で確認できます。つないだハードウェアのチップに合わない種類のときは、何も書き込まず、デバイスも作成しません。
 - `--version` は obnizOS のバージョンです。省略すると最新版になります。一覧は `obniz os list --hardware m5stickc` のように確認できます。
 - `--config` を付けると、ネットワークの設定も行います。[ネットワーク設定](#ネットワーク設定)を参照してください。
 

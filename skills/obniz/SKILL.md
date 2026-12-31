@@ -1,6 +1,6 @@
 ---
 name: obniz
-description: Control real obniz devices and work with obniz Cloud through the command line tool "obniz". Runs JavaScript with a device (pins, voltage, PWM, I2C, SPI, UART, display, Bluetooth LE) and shows the result, saves Lua on a device so that it works by itself, copies files to and from a device, lists devices and whether they are online, changes their settings, updates obnizOS, installs apps, writes obnizOS to an ESP32 over USB. Use it when the user mentions obniz, obnizOS, obniz.js or an obnizID such as 1234-5678, or wants to read a sensor or drive a part that is wired to such a device.
+description: Control real obniz devices and work with obniz Cloud through the command line tool "obniz". Runs JavaScript with a device (pins, voltage, PWM, I2C, SPI, UART, display, Bluetooth LE) and shows the result, runs Lua on a device or saves it there so that it works by itself, copies files to and from a device, lists devices and whether they are online, changes their settings, updates obnizOS, installs apps, writes obnizOS to an ESP32 over USB. Use it when the user mentions obniz, obnizOS, obniz.js or an obnizID such as 1234-5678, or wants to read a sensor or drive a part that is wired to such a device.
 ---
 
 # obniz
@@ -92,7 +92,7 @@ echo 'ad.get(1)' | obniz lua repl 1234-5678
 - It shows what the code returns and prints. An error has the line, and the exit code is 1.
 - `--timeout <seconds>` is for code that takes longer than 30 seconds.
 
-Then write a file, and save it:
+Then write a file, and run it without saving it:
 
 ```lua
 -- main.lua: turns io2 on while io1 is on
@@ -104,23 +104,33 @@ on_offline_loop = follow
 ```
 
 ```shell
+obniz lua run 1234-5678 main.lua --duration 10
+```
+
+- It shows what the Lua prints. After `--duration <seconds>`, or at an error, the device is reset and the Lua that is saved there starts again. Always give a duration: without it, the command ends only with Ctrl+C.
+- The output arrives when the file, or the function that obnizOS calls, returns. A loop of your own that does not end makes the device unreachable for about 3 minutes, until it restarts by itself.
+
+When it does what the user wants, save it:
+
+```shell
 obniz lua write 1234-5678 main.lua
 ```
 
 - It starts at once and each time the device starts, and takes the place of the Lua that is saved there. That may be the work of somebody else: ask the user first. With obnizOS 8, `obniz storage pull` copies it, as `PLUA`.
 - It goes on when nobody looks. For things that move, tell the user beforehand what it does.
 - obnizOS calls `on_online_loop()`, or without a connection `on_offline_loop()`, again and again, every few milliseconds. Let them end quickly, and compare `os.getTick()`, in milliseconds, instead of waiting.
-- `cloud.pluginSend("text")` sends something to the program that is connected. `lua repl` in a terminal shows it.
+- `cloud.pluginSend("text")` sends something to the program that is connected. `lua run` shows it, too.
 - Lua that disconnects the device or lets it sleep can make it unreachable. Let it connect again after some time, always.
-- `lua repl` needs obnizOS 7.1, and `lua write` obnizOS 7 and a device that can save files.
+- `lua repl` and `lua run` need obnizOS 7.1, and `lua write` obnizOS 7 and a device that can save files.
 
 The functions are different from those of obniz.js. Look them up: [io](https://docs.obniz.com/reference/common/plugin/io.md), [ad](https://docs.obniz.com/reference/common/plugin/ad.md), and all others in [the list of pages](https://docs.obniz.com/llms.txt) under `reference/common/plugin/`.
 
 ## Files on the device
 
-Lua can save files, such as measurements. With obnizOS 8, which is in beta, these commands copy them:
+Lua can save files, such as measurements. With obnizOS 8, which is in beta, these commands list and copy them:
 
 ```shell
+obniz storage list 1234-5678
 obniz storage pull 1234-5678 folder
 obniz storage push 1234-5678 folder
 ```
@@ -170,6 +180,10 @@ obniz device get 1234-5678 --json
 ```
 
 `description` is what the user calls the device or where it is, and `hardware` tells which pins there are.
+
+Most commands for a device also take several, as in `obniz device reboot 1234-5678,8765-4321`, or `-` to read them from stdin. They go on with the others when one fails. With `--json`, you get a list with the `id` and the `result` of each, or its `error` and `exitCode`. Name each device to the user before you change several at once.
+
+`device reboot` restarts a device, which interrupts what it is doing. It helps when the Lua or a part on it is stuck.
 
 `lua write`, `storage push`, `storage format`, `device update`, `device ota`, `app install`, `app config`, `app uninstall`, `api mutate` and everything that starts with `obniz os` except `os list` and `os ports` change something for good. Run them only when the user has asked for it. `--yes` skips the question of the command, so ask the user before you add it.
 

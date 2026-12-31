@@ -85,7 +85,7 @@ export const FlashCreateCommand = defineCommand({
         help: "use this device instead of creating one, to finish a run that failed",
         group: NEW_DEVICE,
       },
-      obnizId.optional(),
+      obnizId().optional(),
     ),
     skiprecovery: option(
       {

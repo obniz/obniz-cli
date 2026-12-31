@@ -74,6 +74,7 @@ function bluetooth([, low, high, , enable]) {
 
 /**
  * @typedef {object} Connection
+ * @property {string} id Of the device. All of them have the same Lua and files.
  * @property {import("ws").WebSocket} client
  * @property {boolean} isOpen
  * @property {string | null} token
@@ -81,14 +82,17 @@ function bluetooth([, low, high, , enable]) {
  * @property {[command: string, ...payload: number[]][]} received
  */
 
+const idIn = (url) => /\d{4}-\d{4}/.exec(url)?.[0];
+
 /**
  * Starts the servers with one device.
  *
  * @param {object} options
  * @param {string} [options.hardware]
  * @param {string} [options.firmware] The version of obnizOS.
- * @param {{cloud?: number, room?: number}} [options.refuse] The HTTP status with which obniz Cloud,
- * or the server that has the device, refuses every connection.
+ * @param {Record<string, number | undefined>} [options.refuse] The HTTP status with which obniz Cloud
+ * (`cloud`), or the server that has the device (`room`), refuses every connection, or with which both
+ * refuse those to one obnizID.
  * @param {Record<string, (payload: number[], connection: Connection) => unknown>} [options.answers]
  * What the device sends after a command, instead of the default.
  * @param {Record<string, string | number[]>} [options.files] What is in its storage. Names in
@@ -105,13 +109,15 @@ export async function startOnlineDevice({
 } = {}) {
   /** @type {Connection[]} */
   const connections = [];
+  const counts = { atOnce: 0 };
   const servers = [];
   const lua = await createDeviceLua({ firmware, files, space });
   const all = { ...defaults, ...lua.answers, ...answers };
-  const listen = async (status, onConnection) => {
+  const listen = async (kind, onConnection) => {
     const sockets = new WebSocketServer({ noServer: true });
     const server = http.createServer();
     server.on("upgrade", (request, socket, head) => {
+      const status = refuse[kind] ?? refuse[idIn(request.url)];
       if (!status) {
         return sockets.handleUpgrade(request, socket, head, (client) =>
           onConnection(client, new URL(request.url, "http://localhost")),
@@ -126,20 +132,24 @@ export async function startOnlineDevice({
     return `ws://127.0.0.1:${server.address().port}`;
   };
 
-  const room = await listen(refuse.room, (client, { searchParams }) => {
+  const room = await listen("room", (client, { pathname, searchParams }) => {
     const send = (message) => client.send(JSON.stringify([message]));
-    if (connections.some(({ isOpen }) => isOpen)) {
+    const id = idIn(pathname);
+    if (connections.some((other) => other.isOpen && other.id === id)) {
       const code = "NO_AVAILABLE_WS";
       send({ debug: { error: { code, message: "is connected (it's max)" } } });
       return client.close(1000);
     }
     const connection = {
+      id,
       client,
       isOpen: true,
       token: searchParams.get("access_token"),
       received: [],
     };
     connections.push(connection);
+    const open = connections.filter(({ isOpen }) => isOpen).length;
+    counts.atOnce = Math.max(counts.atOnce, open);
     // Everything but the answer to a ping goes through the Lua.
     const sendAll = (messages) => {
       for (const message of messages) {
@@ -174,13 +184,15 @@ export async function startOnlineDevice({
     send({ ws: { ready: true, obniz: { hw: hardware, firmware } } });
   });
 
-  const url = await listen(refuse.cloud, (client, { pathname }) => {
+  const url = await listen("cloud", (client, { pathname }) => {
     client.send(JSON.stringify([{ ws: { redirect: room + pathname } }]));
   });
 
   return {
     /** Every connection that was let in, with what the device has received. */
     connections,
+    /** The most connections that were open at the same time. */
+    counts,
     /** The files in its storage. */
     storage: lua.storage,
     env: { OBNIZ_SERVER: url },

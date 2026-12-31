@@ -51,22 +51,22 @@ export function explainFailure(message: string): string {
   );
 }
 
-/** The size of every file, and the space that there is for all files together. */
+/** The size of every file, and of the storage: for all files together, and what is left. */
 export async function listFiles(
   obniz: Obniz,
-): Promise<{ sizes: Map<string, number>; space: number }> {
+): Promise<{ sizes: Map<string, number>; total: number; free: number }> {
   const answer = await callStorage(
     obniz,
     "fileList",
     `local info, _, message = storage.info()
     if not info then error(message, 0) end
-    local lines = { info.total }
+    local lines = { info.total, info.free }
     for _, file in ipairs(storage.fileList()) do
       lines[#lines + 1] = file.name .. "/" .. file.size
     end
     return table.concat(lines, "\\n")`,
   );
-  const [space, ...lines] = answer.split("\n");
+  const [total, free, ...lines] = answer.split("\n");
   const sizes = new Map(
     lines.map((line) => {
       const [name, size] = line.split("/");
@@ -76,7 +76,7 @@ export async function listFiles(
       return [name, Number(size)];
     }),
   );
-  return { sizes, space: Number(space) };
+  return { sizes, total: Number(total), free: Number(free) };
 }
 
 export async function deleteFiles(

@@ -20,6 +20,48 @@ const env = { OBNIZ_TOKEN: TOKEN };
 const call = async (command: string, online: Online, ...rest: string[]) =>
   await runCli([...command.split(" "), ...rest], { online, env });
 
+describe.concurrent("device reboot", () => {
+  /** A device that restarts: it is away for a while. */
+  const reboot = async (seconds: number, statusAfterwards?: number) => {
+    const refuse: { room?: number } = {};
+    const online = await onlineDevice({
+      refuse,
+      answers: {
+        "System Reboot": (_, { client }) => {
+          refuse.room = 404;
+          setTimeout(() => client.terminate(), 200);
+          setTimeout(() => {
+            refuse.room = statusAfterwards;
+          }, seconds * 1000);
+        },
+      },
+    });
+    return { ...(await call(`device reboot ${ID}`, online)), online };
+  };
+
+  test("waits until the device is back", async () => {
+    const { code, stdout, stderr, online } = await reboot(1);
+    expect([stdout, stderr, code]).toEqual([`${ID} has restarted.\n`, "", 0]);
+    const [first, second, ...others] = online.connections;
+    expect(first.received).toEqual([["System Reboot"]]);
+    expect(second.received).toEqual([]);
+    expect(others).toEqual([]);
+  });
+
+  test("something else goes wrong meanwhile", async () => {
+    const { code, stderr } = await reboot(0.1, 401);
+    expect(stderr).toContain(`You may not control ${ID}.`);
+    expect(code).toBe(3);
+  });
+
+  test("a device that is offline", async () => {
+    const online = await onlineDevice({ refuse: { room: 404 } });
+    const { code, stderr } = await call(`device reboot ${ID}`, online);
+    expect(stderr).toContain(`${ID} is offline.`);
+    expect(code).toBe(5);
+  });
+});
+
 describe.concurrent("the commands for single parts", () => {
   test.each<[string, string, unknown[][]]>([
     [`io read ${ID} 3`, "on\n", [["IO InputOnece", 3]]],

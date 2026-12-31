@@ -5,7 +5,7 @@ import Device from "../../libs/obnizio/device.js";
 import { wait } from "../../libs/wait.js";
 import { PrepareToken } from "../common/prepare_token.js";
 import { defineCommand, jsonOption, option } from "../define.js";
-import { deviceArgument, tokenOption } from "../options.js";
+import { oneDeviceArgument, tokenOption } from "../options.js";
 import { formatTime } from "./show_device.js";
 
 const seconds = z.coerce.number({ error: "must be a number" });
@@ -17,7 +17,7 @@ export const DeviceWatchCommand = defineCommand({
     "Shows the connection of a device now and each time it changes, and how far an update of obnizOS is. With --json, each change is one line of JSON.",
   group: "Devices:",
   options: {
-    ...deviceArgument,
+    ...oneDeviceArgument,
     until: option(
       {
         flags: "--until <online|offline>",

@@ -10,13 +10,14 @@ Devices with obnizOS, such as an ESP32, an obniz Board or a gateway, are connect
 obniz device list --online               # which devices are online?
 obniz ad read 1234-5678 0                # what is the voltage on pin 0?
 obniz run 1234-5678 measure.mjs          # run your JavaScript with a device
+obniz lua run 1234-5678 main.lua         # try your Lua on the device itself
 obniz lua write 1234-5678 main.lua       # let a device work by itself
 obniz storage push 1234-5678 files       # copy files to a device
-obniz device ota 1234-5678               # update obnizOS through the network
+obniz device ota 1234-5678,8765-4321     # update obnizOS on two devices
 ```
 
 - [Control devices](#control-devices): switch pins, read sensors, find Bluetooth devices, run your code, put Lua and files on a device
-- [Manage devices](#manage-devices): list them, wait until one is online, change settings, update obnizOS, install apps
+- [Manage devices](#manage-devices): list them, wait until one is online, change settings, update obnizOS, install apps, on one device or many
 - [Write obnizOS](#write-obnizos): prepare one device or thousands of them, with a cable
 - [Use it with AI agents](#use-it-with-ai-agents): let an agent try its code on the real device
 - [Use it in scripts](#use-it-in-scripts): JSON and exit codes
@@ -50,7 +51,11 @@ ID         STATE    HARDWARE  OBNIZOS  DESCRIPTION
 2345-6789  offline  m5stickc  7.0.0    garage
 ```
 
-`obniz --help` lists all commands, and `obniz <command> --help` the options of a command.
+`obniz --help` lists all commands, and `obniz <command> --help` the options of a command. The Tab key can complete them. For zsh, add this line to the end of `~/.zshrc`. `obniz completion --help` shows the one for bash and PowerShell.
+
+```shell
+eval "$(obniz completion zsh)"
+```
 
 The package is `obniz-cli`, and the command is `obniz`. To run it without installing it, use `npx obniz-cli`: `npx obniz` is something else, the JavaScript library [obniz.js](https://github.com/obniz/obniz). The package also installs where there is no USB, such as in a container.
 
@@ -162,7 +167,7 @@ Connected to 1234-5678 (iekilo1, obnizOS 8.0.0). Ctrl+D ends it.
 { free = 569344, total = 577536, used = 8192 }
 ```
 
-`lua write` saves a file on the device and starts it. From then on, it runs whenever the device is on.
+`lua run` runs a file on the device without saving it, and shows what it prints, until you press Ctrl+C:
 
 ```lua
 -- main.lua: io2 is on while io1 is on
@@ -174,22 +179,31 @@ on_offline_loop = follow
 ```
 
 ```shell
+obniz lua run 1234-5678 main.lua
+```
+
+An error in the Lua also ends it, and you see the line of your file:
+
+```
+error: main.lua:4: ')' expected (to close '(' at line 3) near 'end'
+```
+
+In the end the device is reset, which turns all outputs off, and the Lua that is saved there starts again. The device sends what your Lua prints only when your Lua lets it. So use `on_online_loop()`, as here, instead of a loop of your own.
+
+`lua write` saves the file on the device and starts it. From then on, it runs whenever the device is on.
+
+```shell
 obniz lua write 1234-5678 main.lua
 ```
 
-If it does not run, you see the line of your file:
-
-```
-error: main.lua is saved, but it does not run. main.lua:4: ')' expected (to close '(' at line 3) near 'end'
-```
-
-`lua repl` needs obnizOS 7.1 or later. `lua write` needs obnizOS 7 or later, and a device that [can save files](https://docs.obniz.com/reference/common/plugin/storage).
+`lua repl` and `lua run` need obnizOS 7.1 or later. `lua write` needs obnizOS 7 or later, and a device that [can save files](https://docs.obniz.com/reference/common/plugin/storage).
 
 ### Copy files
 
-Lua can also read and write files on the device. These commands copy them:
+Lua can also read and write files on the device. These commands list and copy them:
 
 ```shell
+obniz storage list 1234-5678
 obniz storage pull 1234-5678 backup
 obniz storage push 1234-5678 files
 ```
@@ -251,6 +265,28 @@ obniz device update 1234-5678 --description "living room" --metadata floor=2
 obniz device ota 1234-5678
 ```
 
+`device reboot` restarts a device that is online, and waits until it is back.
+
+```shell
+obniz device reboot 1234-5678
+```
+
+### Several devices at once
+
+Most commands for a device also take several, with commas between them:
+
+```shell
+obniz device reboot 1234-5678,8765-4321
+```
+
+`-` reads them from stdin. This updates obnizOS on all devices that are online:
+
+```shell
+obniz device list --online --ids | obniz device ota - --yes
+```
+
+Each line of the output says which device it is about. When something fails with one device, the others go on, and the last line lists those that have failed. Only `run`, `lua run`, `lua repl`, `device watch` and `storage pull` take a single device.
+
 ### Apps
 
 `app` installs an app on a device, changes its settings and uninstalls it.
@@ -282,7 +318,7 @@ Connect a board to your machine. This writes obnizOS and the settings of a devic
 obniz os flash -p AUTO --hardware esp32w --id 1234-5678 --config wifi.json
 ```
 
-`-p AUTO` takes the port that looks most like a device, and `obniz os ports` lists all of them. `obniz os list` shows for which hardware there is obnizOS. The [example](./example_config.json) shows what is in `wifi.json`.
+`-p AUTO` takes the port that looks most like a device, and `obniz os ports` lists all of them. `obniz os list` shows for which hardware there is obnizOS. If the one that you choose is made for another chip, nothing is written. The [example](./example_config.json) shows what is in `wifi.json`.
 
 There is more for production: `os flash-create` creates the device on obniz Cloud and takes the settings from an operation, and `os config-via-wifi` sends the network settings to many devices at once. [Write obnizOS](./docs/os.md) explains all of it.
 
@@ -291,8 +327,10 @@ There is more for production: `os flash-create` creates the device on obniz Clou
 Results go to stdout. Everything else, such as progress and error messages, goes to stderr. With `--json`, the result is JSON:
 
 ```shell
-obniz device list --offline --json | jq -r '.[].id'
+obniz device list --offline --json | jq -r '.[] | .id + " " + .description'
 ```
+
+With several devices, it is a list with an `id` and a `result` for each of them, or an `error` and an `exitCode`.
 
 obniz CLI asks questions only in a terminal. Elsewhere it stops and says which option is missing. The commands that delete or restart something ask before they start. `--yes` answers that.
 
@@ -344,8 +382,10 @@ The sign-in is kept in `~/.config/obniz/storage.json`, on Windows in `%APPDATA%\
 | `display print`      | Show a text on the display                                  |
 | `display clear`      | Clear the display                                           |
 | `ble scan`           | List the Bluetooth LE devices around a device               |
+| `lua run`            | Run a Lua file on a device without saving it                |
 | `lua write`          | Save a Lua file on a device and start it                    |
 | `lua repl`           | Run Lua on a device, line by line                           |
+| `storage list`       | List the files of a device                                  |
 | `storage pull`       | Copy all files of a device into a folder                    |
 | `storage push`       | Make the files of a device the same as in a folder          |
 | `storage format`     | Erase all files of a device                                 |
@@ -356,6 +396,7 @@ The sign-in is kept in `~/.config/obniz/storage.json`, on Windows in `%APPDATA%\
 | `device register`    | Make a device yours with the QR code on it                  |
 | `device update`      | Change the settings of a device                             |
 | `device ota`         | Update obnizOS of an online device through the network      |
+| `device reboot`      | Restart an online device, and wait until it is back         |
 | **Apps**             |                                                             |
 | `app install`        | Install an app on a device                                  |
 | `app config`         | Change the settings of the app on a device                  |
@@ -379,6 +420,8 @@ The sign-in is kept in `~/.config/obniz/storage.json`, on Windows in `%APPDATA%\
 | `auth login`         | Sign in to obniz Cloud with the browser                     |
 | `auth logout`        | Sign out                                                    |
 | `auth status`        | Show who is signed in, and with which permissions           |
+| **Shell**            |                                                             |
+| `completion`         | Print a script that lets the Tab key complete commands      |
 
 The names of earlier versions, such as `os:flash`, [still work](#names-in-earlier-versions).
 

@@ -16,8 +16,31 @@ import {
 import { LUA_FILE, startLua, stopLua } from "../../libs/obnizio/lua.js";
 import { printTable } from "../common/table.js";
 import { defineCommand, option } from "../define.js";
-import { deviceArgument, tokenOption } from "../options.js";
+import { deviceArgument, oneDeviceArgument, tokenOption } from "../options.js";
 import { GROUP, useDevice } from "./use_device.js";
+
+export const StorageListCommand = defineCommand({
+  name: "storage list",
+  summary: "List the files of a device",
+  description: `Lists the files in the storage of a device. PLUA is the Lua that is saved there, and KVS has the values that it has saved with storage.kvsSave().`,
+  group: GROUP,
+  options: { ...deviceArgument, ...tokenOption },
+  async run(args) {
+    const { sizes, total, free } = await useDevice(args, listFiles);
+    const files = [...sizes].map(([name, size]) => ({ name, size }));
+    return { id: args.id, files, total, free };
+  },
+  show({ files, total, free }) {
+    showFiles(files);
+    console.error(`${free} of ${total} bytes are free.`);
+  },
+});
+
+const showFiles = (files: { name: string; size: number }[]) =>
+  printTable([
+    ["NAME", "BYTES"],
+    ...files.map(({ name, size }) => [name, `${size}`]),
+  ]);
 
 export const StoragePullCommand = defineCommand({
   name: "storage pull",
@@ -25,7 +48,7 @@ export const StoragePullCommand = defineCommand({
   description: `Copies all files from the storage of a device into a folder. PLUA is the Lua that is saved there, and KVS has the values that it has saved with storage.kvsSave().`,
   group: GROUP,
   options: {
-    ...deviceArgument,
+    ...oneDeviceArgument,
     folder: option(
       {
         flags: "<folder>",
@@ -63,10 +86,7 @@ export const StoragePullCommand = defineCommand({
   },
   show({ id, files }) {
     if (files.length === 0) return console.error(`${id} has no files.`);
-    printTable([
-      ["NAME", "BYTES"],
-      ...files.map(({ name, size }) => [name, `${size}`]),
-    ]);
+    showFiles(files);
   },
 });
 
@@ -95,7 +115,7 @@ The device has no folders, and names such as DATA_01.CSV: 8 characters, a dot an
     return await useDevice(
       { ...args, seconds: TRANSFER },
       async (obniz, fail) => {
-        const { sizes, space } = await listFiles(obniz);
+        const { sizes, total } = await listFiles(obniz);
         const others = [...sizes.keys()].filter((name) => !wanted.has(name));
         const kept = others.filter((name) => OS_FILES.includes(name));
         const deleted = others.filter((name) => !kept.includes(name));
@@ -104,9 +124,9 @@ The device has no folders, and names such as DATA_01.CSV: 8 characters, a dot an
           ...[...wanted.values()].map(({ length }) => length),
           ...kept.map((name) => sizes.get(name)!),
         ].reduce((sum, size) => sum + spaceFor(size), 0);
-        if (needed > space) {
+        if (needed > total) {
           throw new CliError(
-            `The files need ${needed} bytes, and the storage of ${obniz.id} has only ${space}.`,
+            `The files need ${needed} bytes, and the storage of ${obniz.id} has only ${total}.`,
           );
         }
 

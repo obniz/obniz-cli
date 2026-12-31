@@ -1,5 +1,7 @@
 import fs from "node:fs/promises";
 import { chalkStderr as chalk } from "chalk";
+import type { ESPLoader } from "esptool-js";
+import { CliError, ExitCode } from "../../errors.js";
 import type { ObnizOsSelect, SerialPortSelect } from "../../types.js";
 import { getLogger } from "../logger/index.js";
 import OS from "../obnizio/os.js";
@@ -64,6 +66,7 @@ export async function flash(
 
       report("PREPARE_FLASH", 0);
       try {
+        checkChip(loader.chip, os, [bootloader, app]);
         await beforeWrite?.();
       } catch (error) {
         await loader.after("hard_reset").catch(() => {});
@@ -123,6 +126,24 @@ export async function flash(
   }
   report("AFTER_FLASH", 100);
   stepLogger.finish("Flashed");
+}
+
+/** With an obnizOS for another chip, the device would not start any more. */
+function checkChip(
+  chip: ESPLoader["chip"],
+  { hardware, version }: ObnizOsSelect,
+  programs: Buffer[],
+) {
+  // Every program starts with 0xe9, and has the number of its chip at byte 12.
+  const isRight = programs.every(
+    (program) =>
+      program[0] === 0xe9 && program.readUInt16LE(12) === chip.IMAGE_CHIP_ID,
+  );
+  if (isRight) return;
+  throw new CliError(
+    `obnizOS ${version} for ${hardware} does not run on the connected chip, an ${chip.CHIP_NAME}. Nothing was written. Give the kind of hardware with --hardware. 'obniz os list' shows them.`,
+    ExitCode.Usage,
+  );
 }
 
 /**
