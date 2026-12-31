@@ -4,6 +4,7 @@
 import http from "node:http";
 import Obniz from "obniz";
 import { WebSocketServer } from "ws";
+import { createDeviceLua } from "./device_lua.mjs";
 
 /** Splits the binary data of obniz.js into commands: { name: "IO Output", payload: [0, 1] } */
 function* read(data) {
@@ -40,17 +41,34 @@ const defaults = {
     },
   }),
   "Ble 43": bluetooth,
+  "Ble Scan": () => ({
+    ble: {
+      scan_result: {
+        address: "010203040506",
+        address_type: "random",
+        ble_event_type: "connectable_advertisemnt",
+        rssi: -60,
+        adv_data: BEACON,
+        scan_resp: [],
+      },
+    },
+  }),
 };
 
-/** The Bluetooth controller: it accepts every command, and finds one beacon when it scans. */
+/** What the only Bluetooth device around sends: its name. */
+const BEACON = [0x0d, 0x09, ...Buffer.from("ビーコン")];
+
+/**
+ * The Bluetooth controller of obnizOS 3 to 7: it accepts every command, and finds one beacon when it
+ * scans. For obnizOS 8, "Ble Scan" is enough.
+ */
 function bluetooth([, low, high, , enable]) {
   const event = (...data) => ({ ble: { hci: { read: { data } } } });
   const done = event(4, 0x0e, 12, 1, low, high, 0, ...Array(8).fill(9));
   const startsScan = low === 0x0c && high === 0x20 && enable;
   if (!startsScan) return done;
-  const name = [0, 0x09, ...Buffer.from("ビーコン")];
-  name[0] = name.length - 1;
-  const report = [0x02, 1, 0, 1, 6, 5, 4, 3, 2, 1, name.length, ...name, 196];
+  const address = [6, 5, 4, 3, 2, 1];
+  const report = [0x02, 1, 0, 1, ...address, BEACON.length, ...BEACON, 196];
   return [done, event(4, 0x3e, report.length, ...report)];
 }
 
@@ -73,16 +91,23 @@ function bluetooth([, low, high, , enable]) {
  * or the server that has the device, refuses every connection.
  * @param {Record<string, (payload: number[], connection: Connection) => unknown>} [options.answers]
  * What the device sends after a command, instead of the default.
+ * @param {Record<string, string | number[]>} [options.files] What is in its storage. Names in
+ * capital letters.
+ * @param {number} [options.space] The size of the storage. 0 is a device without one.
  */
 export async function startOnlineDevice({
   hardware = "obnizb1",
   firmware = "7.1.0",
   refuse = {},
   answers = {},
+  files = {},
+  space = 0x8d000,
 } = {}) {
   /** @type {Connection[]} */
   const connections = [];
   const servers = [];
+  const lua = await createDeviceLua({ firmware, files, space });
+  const all = { ...defaults, ...lua.answers, ...answers };
   const listen = async (status, onConnection) => {
     const sockets = new WebSocketServer({ noServer: true });
     const server = http.createServer();
@@ -115,22 +140,37 @@ export async function startOnlineDevice({
       received: [],
     };
     connections.push(connection);
-    client.on("close", () => (connection.isOpen = false));
+    // Everything but the answer to a ping goes through the Lua.
+    const sendAll = (messages) => {
+      for (const message of messages) {
+        if (message.system?.pong || lua.mayLeave()) send(message);
+      }
+    };
+    const timer = setInterval(() => sendAll(lua.loop()), 10);
+    client.on("close", () => {
+      connection.isOpen = false;
+      clearInterval(timer);
+    });
     client.on("message", (data, isBinary) => {
+      // Text is for obniz Cloud itself.
       if (!isBinary) {
         for (const { ws } of JSON.parse(data)) {
           connection.resets = ws.reset_obniz_on_ws_disconnection;
         }
         return;
       }
+      // The device is farther away. It does not get what is still on its way when the connection ends.
+      setTimeout(() => connection.isOpen && receive(data), 20);
+    });
+    const receive = (data) => {
       for (const { name, payload } of read(data)) {
         if (name !== "System PingPong") {
           connection.received.push([name, ...payload]);
         }
-        const answer = (answers[name] ?? defaults[name])?.(payload, connection);
-        if (answer) [answer].flat().forEach(send);
+        const answer = all[name]?.(payload, connection);
+        if (answer) sendAll([answer].flat());
       }
-    });
+    };
     send({ ws: { ready: true, obniz: { hw: hardware, firmware } } });
   });
 
@@ -141,6 +181,8 @@ export async function startOnlineDevice({
   return {
     /** Every connection that was let in, with what the device has received. */
     connections,
+    /** The files in its storage. */
+    storage: lua.storage,
     env: { OBNIZ_SERVER: url },
     close: () => {
       for (const { server, sockets } of servers) {

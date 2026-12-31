@@ -10,10 +10,7 @@ import { control } from "../../libs/obnizio/control.js";
 import { PrepareToken } from "../common/prepare_token.js";
 import { defineCommand, jsonOption, option, printJson } from "../define.js";
 import { deviceArgument, tokenOption } from "../options.js";
-import { GROUP, number } from "./use_device.js";
-
-/** What setTimeout() can wait for. */
-const MAX_SECONDS = Math.floor((2 ** 31 - 1) / 1000);
+import { GROUP, MAX_SECONDS, number } from "./use_device.js";
 
 export const RunCommand = defineCommand({
   name: "run",

@@ -24,12 +24,6 @@ export const BleScanCommand = defineCommand({
       if (!obniz.ble) {
         throw new CliError(`${obniz.id} (${obniz.hw}) has no Bluetooth LE.`);
       }
-      // The Bluetooth of obnizOS 8 needs obniz.js 5.
-      if (Number.parseInt(obniz.firmware_ver ?? "") >= 8) {
-        throw new CliError(
-          `${obniz.id} has obnizOS ${obniz.firmware_ver}. ble scan works with obnizOS 3 to 7.`,
-        );
-      }
       await obniz.ble.initWait();
       const found = await obniz.ble.scan.startAllWait(
         {},

@@ -120,19 +120,25 @@ describe.concurrent("the commands for single parts", () => {
     });
   });
 
-  test("ble scan lists what is around", async () => {
+  test.each([
+    ["7.1.0", ["Ble 43", 1, 0x0c, 0x20, 2, 0, 1]],
+    ["8.0.0", ["Ble StopScan"]],
+  ])("ble scan with obnizOS %s", async (firmware, stop) => {
     const command = `ble scan ${ID} --duration 0.5`;
-    const online = await onlineDevice();
+    const online = await onlineDevice({ firmware });
     const { code, stdout } = await call(command, online);
     expect(stdout).toBe(
       "ADDRESS       RSSI  NAME\n010203040506  -60   ビーコン\n",
     );
     expect(code).toBe(0);
     // The scan is stopped. The controller stays on: the next program could not switch it on again.
-    const stop = ["Ble 43", 1, 0x0c, 0x20, 2, 0, 1];
     expect(online.connections[0].received.at(-1)).toEqual(stop);
 
-    const json = await call(command, await onlineDevice(), "--json");
+    const json = await call(
+      command,
+      await onlineDevice({ firmware }),
+      "--json",
+    );
     expect(JSON.parse(json.stdout)).toEqual([
       expect.objectContaining({
         address: "010203040506",
@@ -196,15 +202,6 @@ describe.concurrent("the commands for single parts", () => {
       env: { ...env, NODE_OPTIONS: "--no-deprecation" },
     });
     expect([code, stdout, stderr]).toEqual([0, "on\n", ""]);
-  });
-
-  test("ble scan with obnizOS 8", async () => {
-    const online = await onlineDevice({ firmware: "8.0.0-beta.9" });
-    const { code, stderr } = await call(`ble scan ${ID}`, online);
-    expect(stderr).toBe(
-      `error: ${ID} has obnizOS 8.0.0-beta.9. ble scan works with obnizOS 3 to 7.\n`,
-    );
-    expect(code).toBe(1);
   });
 });
 
@@ -402,9 +399,10 @@ export default async (obniz) => {
 
   test("stops when the time is up", async () => {
     const online = await onlineDevice();
-    const args = ["--timeout", "0.5"];
+    // This includes the time to connect, which is long on a busy computer.
+    const args = ["--timeout", "4"];
     const { code, stderr } = await start(FOREVER, { online, args }).finished;
-    expect(stderr).toContain("within 0.5 seconds");
+    expect(stderr).toContain("within 4 seconds");
     expect(code).toBe(6);
     expect(online.connections[0]).toMatchObject({
       received: [["IO Output", 0, 1]],

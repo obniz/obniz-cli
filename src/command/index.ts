@@ -5,6 +5,7 @@ import { AppUninstallCommand } from "./app/uninstall.js";
 import { BleScanCommand } from "./control/ble.js";
 import { DisplayClearCommand, DisplayPrintCommand } from "./control/display.js";
 import { I2cReadCommand, I2cWriteCommand } from "./control/i2c.js";
+import { LuaReplCommand, LuaWriteCommand } from "./control/lua.js";
 import {
   AdReadCommand,
   IoReadCommand,
@@ -12,6 +13,11 @@ import {
   PwmWriteCommand,
 } from "./control/pins.js";
 import { RunCommand } from "./control/run.js";
+import {
+  StorageFormatCommand,
+  StoragePullCommand,
+  StoragePushCommand,
+} from "./control/storage.js";
 import { UartReadCommand, UartWriteCommand } from "./control/uart.js";
 import type { Command } from "./define.js";
 import { DeviceGetCommand } from "./device/get.js";
@@ -57,6 +63,11 @@ export const commands: Command[] = [
   DisplayPrintCommand,
   DisplayClearCommand,
   BleScanCommand,
+  LuaWriteCommand,
+  LuaReplCommand,
+  StoragePullCommand,
+  StoragePushCommand,
+  StorageFormatCommand,
   AppInstallCommand,
   AppConfigCommand,
   AppUninstallCommand,

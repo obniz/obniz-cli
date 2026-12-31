@@ -8,7 +8,7 @@
     {
       "name": "obniz-cli",
       "source": "./",
-      "description": "Work with obniz devices and obniz Cloud through the command line tool obniz"
+      "description": "Control real devices with obnizOS, such as an ESP32, and work with obniz Cloud through the command line tool obniz"
     }
   ]
 }
