@@ -44,7 +44,7 @@ Flashing obnizOS :  Flashed
 1234-5678 is on /dev/tty.usbserial-0001 with obnizOS 7.1.0 for m5stickc.
 ```
 
-- `--hardware` is the kind of hardware, `esp32w` by default. `obniz os list` shows all of them.
+- `--hardware` is the kind of hardware, `esp32w` by default. `obniz os list` shows all of them. If its obnizOS is made for another chip than the connected one, nothing is written, and no device is created.
 - `--version` is the version of obnizOS, by default the latest one. `obniz os list --hardware m5stickc` shows all of them.
 - `--config` also sets up the network. See [Network settings](#network-settings).
 
