@@ -57,7 +57,7 @@ npm ci
 - `test/support/online_device.mjs` は、obniz.js の接続先と、そこにつながったデバイスの代わりです。届いた命令を記録します。
 - `test/support/device_lua.mjs` は、そのデバイスの Lua と、保存領域のファイルです。Lua は `wasmoon` が動かす本物の Lua 5.4 で、obnizOS の関数はテストに必要なものだけがあります。
 - `test/terminal.test.ts` は端末の中で動かすために Python 3 を使います。
-- PowerShell での補完のテストは、PowerShell のある環境でだけ動きます。CI では Windows で動きます。
+- PowerShell での補完のテストは、PowerShell のある環境でだけ動きます。CI では Windows と macOS で動きます。
 
 書き込みやデバイスとのやり取りを変えたときは、実物のデバイスでも確かめてください。
 

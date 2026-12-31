@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { stripVTControlCharacters } from "node:util";
 import { describe, expect, test } from "vitest";
 import {
   fakeCloud,
@@ -142,7 +143,8 @@ describe.concurrent("several devices", () => {
     press("\u001b[B\r");
     const { code, stdout } = await finished;
     expect(code).toBe(0);
-    expect(stdout.match(/Continue\? .*Yes/g)).toHaveLength(1);
+    const shown = stripVTControlCharacters(stdout);
+    expect(shown.match(/Continue\? .*Yes/g)).toHaveLength(1);
     expect(stdout).toContain(`The storage of ${B} is empty.`);
     expect(online.connections).toHaveLength(2);
   });
