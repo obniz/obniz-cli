@@ -129,19 +129,21 @@ export async function runLua(
     const lines = await callLua(obniz, "return obniz_cli_printed()", 0);
     if (lines) show(lines.slice(0, -1));
   };
-  const follow = async (): Promise<never> => {
+  let isOver = false;
+  const follow = async () => {
     const hint = setTimeout(() => {
       getLogger().log(
         `${file} holds up ${obniz.id}, so what it prints arrives only when it returns. To do something again and again, use on_online_loop() instead of an own loop.`,
       );
     }, BUSY);
-    for (;;) {
+    while (!isOver) {
       await showPrinted();
       clearTimeout(hint);
       await wait(INTERVAL);
     }
   };
   const restore = async () => {
+    isOver = true;
     plugin.execLua(STOP);
     const isFree = () => false;
     const isBusy = await Promise.race([
