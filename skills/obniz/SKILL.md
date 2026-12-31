@@ -1,6 +1,6 @@
 ---
 name: obniz
-description: Control real obniz devices and work with obniz Cloud through the command line tool "obniz". Runs JavaScript on a device (pins, voltage, PWM, I2C, SPI, UART, display, Bluetooth LE) and shows the result, lists devices and whether they are online, changes their settings, updates obnizOS, installs apps, writes obnizOS to an ESP32 over USB. Use it when the user mentions obniz, obnizOS, obniz.js or an obnizID such as 1234-5678, or wants to read a sensor or drive a part that is wired to such a device.
+description: Control real obniz devices and work with obniz Cloud through the command line tool "obniz". Runs JavaScript with a device (pins, voltage, PWM, I2C, SPI, UART, display, Bluetooth LE) and shows the result, saves Lua on a device so that it works by itself, copies files to and from a device, lists devices and whether they are online, changes their settings, updates obnizOS, installs apps, writes obnizOS to an ESP32 over USB. Use it when the user mentions obniz, obnizOS, obniz.js or an obnizID such as 1234-5678, or wants to read a sensor or drive a part that is wired to such a device.
 ---
 
 # obniz
@@ -46,7 +46,7 @@ export default async (obniz) => {
 obniz run 1234-5678 blink.mjs
 ```
 
-- The file exports one function. It gets the connected device as `obniz`, an object of [obniz.js](https://docs.obniz.com/reference/sdk/). Do not write `new Obniz()` or `connectWait()`.
+- The file exports one function. It gets the connected device as `obniz`, an object of [obniz.js](https://docs.obniz.com/reference/common/). Do not write `new Obniz()` or `connectWait()`.
 - The code runs on this computer, and every command goes to the device through the network. It can import npm packages that are installed next to the file.
 - What the function returns is printed, and `console.log()` works. With `--json`, stdout has only the returned value, as JSON.
 - When the function has finished, the device is reset. That turns all outputs off, also those that were on before, so give a motor the time to finish. `obniz.resetOnDisconnect(false)` in the code prevents the reset.
@@ -65,7 +65,7 @@ obniz run 1234-5678 blink.mjs
 | SPI            | `const spi = obniz.getFreeSpi(); spi.start({ mode: "master", clk: 0, mosi: 1, miso: 2, frequency: 1000000 }); await spi.writeWait([0x12, 0x98]);`     |
 | UART           | `const uart = obniz.getFreeUart(); uart.start({ tx: 0, rx: 1, baud: 9600 }); uart.onreceive = (data, text) => console.log(text); uart.send("Hi");`    |
 | Display        | `obniz.display.clear(); obniz.display.print("Hi");` in ASCII                                                                                          |
-| Bluetooth LE   | `await obniz.ble.initWait(); const found = await obniz.ble.scan.startAllWait({}, { duration: 10 });` with obnizOS 3 to 7                              |
+| Bluetooth LE   | `await obniz.ble.initWait(); const found = await obniz.ble.scan.startAllWait({}, { duration: 10 });`                                                  |
 | Wait           | `await obniz.wait(1000)`, for 60 seconds at most                                                                                                      |
 | Part by name   | `const servo = obniz.wired("ServoMotor", { signal: 0, vcc: 1, gnd: 2 }); servo.angle(90);`                                                            |
 | Kind of device | `obniz.hw`                                                                                                                                            |
@@ -77,6 +77,55 @@ find "$(npm root -g)/obniz-cli/node_modules/obniz/dist/src/parts" -iname "*sht3*
 ```
 
 `index.d.ts` in it lists the pins and methods, and `index.js` shows the defaults, such as the I2C address or a pull-up to 5 V. `dist/src/obniz/libs/io_peripherals` describes the pins and buses in the same way.
+
+## Lua, which runs on the device
+
+`obniz run` needs this computer and the network all the time. Save Lua on the device for what has to go on without them: when it is offline, within milliseconds, or as soon as it has power.
+
+Try the code out first. `lua repl` runs what it gets on stdin and prints the result:
+
+```shell
+echo 'ad.get(1)' | obniz lua repl 1234-5678
+```
+
+- Variables and functions stay until the device restarts, so you can define something in one call and use it in the next.
+- It shows what the code returns and prints. An error has the line, and the exit code is 1.
+- `--timeout <seconds>` is for code that takes longer than 30 seconds.
+
+Then write a file, and save it:
+
+```lua
+-- main.lua: turns io2 on while io1 is on
+local function follow()
+  io.output(2, io.input(1))
+end
+on_online_loop = follow
+on_offline_loop = follow
+```
+
+```shell
+obniz lua write 1234-5678 main.lua
+```
+
+- It starts at once and each time the device starts, and takes the place of the Lua that is saved there. That may be the work of somebody else: ask the user first. With obnizOS 8, `obniz storage pull` copies it, as `PLUA`.
+- It goes on when nobody looks. For things that move, tell the user beforehand what it does.
+- obnizOS calls `on_online_loop()`, or without a connection `on_offline_loop()`, again and again, every few milliseconds. Let them end quickly, and compare `os.getTick()`, in milliseconds, instead of waiting.
+- `cloud.pluginSend("text")` sends something to the program that is connected. `lua repl` in a terminal shows it.
+- Lua that disconnects the device or lets it sleep can make it unreachable. Let it connect again after some time, always.
+- `lua repl` needs obnizOS 7.1, and `lua write` obnizOS 7 and a device that can save files.
+
+The functions are different from those of obniz.js. Look them up: [io](https://docs.obniz.com/reference/common/plugin/io.md), [ad](https://docs.obniz.com/reference/common/plugin/ad.md), and all others in [the list of pages](https://docs.obniz.com/llms.txt) under `reference/common/plugin/`.
+
+## Files on the device
+
+Lua can save files, such as measurements. With obnizOS 8, which is in beta, these commands copy them:
+
+```shell
+obniz storage pull 1234-5678 folder
+obniz storage push 1234-5678 folder
+```
+
+`push` deletes the files on the device that are not in the folder, except the saved Lua (`PLUA`) and its values (`KVS`). So pull first, change the folder, and push it then. The device has no folders, and names such as `DATA_01.CSV`: 8 characters, a dot and 3 characters at most. `storage format` erases everything.
 
 ## Single commands
 
@@ -122,6 +171,6 @@ obniz device get 1234-5678 --json
 
 `description` is what the user calls the device or where it is, and `hardware` tells which pins there are.
 
-`device update`, `device ota`, `app install`, `app config`, `app uninstall`, `api mutate` and everything that starts with `obniz os` except `os list` and `os ports` change something for good. Run them only when the user has asked for it. `--yes` skips the question of the command, so ask the user before you add it.
+`lua write`, `storage push`, `storage format`, `device update`, `device ota`, `app install`, `app config`, `app uninstall`, `api mutate` and everything that starts with `obniz os` except `os list` and `os ports` change something for good. Run them only when the user has asked for it. `--yes` skips the question of the command, so ask the user before you add it.
 
 `obniz api query` sends any reading GraphQL request. Do not ask for fields such as `devicekey` or `access_token`: they are secrets.
