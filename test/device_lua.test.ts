@@ -317,6 +317,27 @@ describe.concurrent("lua run", () => {
     expect(code).toBe(6);
   });
 
+  test("asks for nothing more when the saved Lua runs again", async () => {
+    let isFirst = true;
+    const { code, online } = await run("x = 1", {
+      answers: {
+        // It takes a while until the device answers again.
+        "System PingPong": (payload, { received }) => {
+          if (isFirst && received.at(-1)?.[0] === "Plugin Directive") {
+            isFirst = false;
+            return undefined;
+          }
+          return { system: { pong: { key: payload.slice(8) } } };
+        },
+      },
+    });
+    expect(names(online).slice(-2)).toEqual([
+      "System Reset",
+      "Plugin Directive",
+    ]);
+    expect([code, isFirst]).toEqual([0, false]);
+  });
+
   test("the connection is lost", async () => {
     const { finished, waitFor, online } = await start("print(1)");
     await waitFor(/1\n/);
