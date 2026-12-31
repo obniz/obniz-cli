@@ -43,7 +43,8 @@ npm ci
 - `run` は終了時にデバイスをリセットし、ほかの操作は状態を残します。リセットするかどうかはデバイスごとに obniz Cloud が覚えているので、接続のたびに必ず指定します。
 - コマンドを変えたら `skills/obniz/SKILL.md` も合わせます。
 - obnizOS 8 の Bluetooth LE には obniz.js 5 が必要です。正式版が出て上げるときは、`src/command/control/ble.ts` の確認と、README と Skill の「3 から 7 まで」を外します。
-- USB 用のパッケージはネイティブコードを含み、入らない環境もあるので、`src/libs/usb.ts` から必要なときだけ読み込みます。
+- `serialport` はネイティブコードを含み、入らない環境もあるので、`src/libs/usb.ts` から必要なときだけ読み込みます。
+- 書き込みには Espressif 公式の `esptool-js` を使います。ブラウザ用なので、`src/libs/os/serial/web_serial_port.ts` が `serialport` をブラウザのシリアルポートの形にして渡します。
 
 ## テスト
 

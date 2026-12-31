@@ -1,10 +1,8 @@
 import fs from "node:fs/promises";
 import { chalkStderr as chalk } from "chalk";
 import type { ObnizOsSelect, SerialPortSelect } from "../../types.js";
-import { DebugLogger } from "../logger/debugLogger.js";
 import { getLogger } from "../logger/index.js";
 import OS from "../obnizio/os.js";
-import { wait } from "../wait.js";
 import { withBootloader } from "./serial/bootloader.js";
 
 export const FlashSteps = [
@@ -14,6 +12,7 @@ export const FlashSteps = [
   { name: "FLASH_BOOTLOADER", raito: 10 },
   { name: "FLASH_APP", raito: 100 },
   { name: "FLASH_PARTITION", raito: 10 },
+  { name: "FLASH_OTA_DATA", raito: 10 },
   { name: "AFTER_FLASH", raito: 10 },
 ] as const satisfies { name: string; raito: number }[];
 
@@ -50,61 +49,73 @@ export async function flash(
     `preparing file for hardware=${chalk.green(os.hardware)} version=${chalk.green(os.version)}`,
   );
   const files = await OS.prepareLocalFile(os, token);
-  const partitions = [
-    {
-      name: "bootloader",
-      offset: os.hardware === "esp32c3" ? 0x0000 : 0x1000,
-      bin: await readBinary(files.bootloader_path),
-      step: "FLASH_BOOTLOADER",
-    },
-    {
-      name: "app",
-      offset: 0x10000,
-      bin: await readBinary(files.app_path),
-      step: "FLASH_APP",
-    },
-    {
-      name: "partition",
-      offset: 0x8000,
-      bin: await readBinary(files.partition_path),
-      step: "FLASH_PARTITION",
-    },
-  ] as const;
+  const bootloader = await fs.readFile(files.bootloader_path);
+  const app = await fs.readFile(files.app_path);
+  const partition = await fs.readFile(files.partition_path);
+  const otaData = await fs.readFile(files.ota_data_path);
   report("DOWNLOAD_FILES", 100);
 
   report("CONNECT", 0);
   stepLogger.updateStatus(`Opening Serial Port ${chalk.green(port.portname)}`);
   try {
-    const debugLogger = new DebugLogger(logger);
-    await withBootloader(port, debugLogger, async (connection) => {
-      const { stub, chip, unlessLost } = connection;
+    await withBootloader(port, async (loader) => {
       report("CONNECT", 100);
       stepLogger.updateStatus(`Connected.`);
-      logger.debug(
-        `MAC Address: ${Buffer.from(chip.macAddr()).toString("hex")}`,
-      );
 
       report("PREPARE_FLASH", 0);
       try {
         await beforeWrite?.();
       } catch (error) {
-        await stub.hardReset().catch(() => {});
+        await loader.after("hard_reset").catch(() => {});
         throw error;
       }
       report("PREPARE_FLASH", 100);
 
-      for (const { name, offset, bin, step } of partitions) {
-        stepLogger.updateStatus(`${name} writing...`);
-        const update = (bytesWritten: number, totalBytes: number) => {
-          const percentage = (bytesWritten / totalBytes) * 100;
+      const partitions: {
+        name: string;
+        address: number;
+        data: Buffer;
+        step: FlashStepName;
+      }[] = [
+        {
+          name: "bootloader",
+          address: loader.chip.BOOTLOADER_FLASH_OFFSET,
+          data: bootloader,
+          step: "FLASH_BOOTLOADER",
+        },
+        { name: "app", address: 0x10000, data: app, step: "FLASH_APP" },
+        {
+          name: "partition",
+          address: 0x8000,
+          data: partition,
+          step: "FLASH_PARTITION",
+        },
+      ];
+      const otaDataAddress = findOtaData(partition);
+      if (otaDataAddress) {
+        partitions.push({
+          name: "ota_data",
+          address: otaDataAddress,
+          data: otaData,
+          step: "FLASH_OTA_DATA",
+        });
+      }
+      await loader.writeFlash({
+        fileArray: partitions,
+        flashMode: "keep",
+        flashFreq: "keep",
+        flashSize: "keep",
+        eraseAll: false,
+        compress: true,
+        reportProgress(index, written, total) {
+          const { name, step } = partitions[index];
+          const percentage = (written / total) * 100;
           report(step, percentage);
           stepLogger.updateStatus(
             `${name} writing... ${Math.floor(percentage)}%`,
           );
-        };
-        await unlessLost(stub.flashData(bin, update, offset, true));
-        await wait(100);
-      }
+        },
+      });
     });
   } catch (error) {
     stepLogger.failed(`Fail`);
@@ -114,8 +125,17 @@ export async function flash(
   stepLogger.finish("Flashed");
 }
 
-async function readBinary(file: string): Promise<ArrayBuffer> {
-  return new Uint8Array(await fs.readFile(file)).buffer;
+/**
+ * Where the OTA data goes. It says which of the versions on a device starts, so without it a
+ * device would keep starting the version that it got through the network before.
+ * The place differs: some versions of obnizOS keep their settings where most have the OTA data.
+ */
+function findOtaData(partitionTable: Buffer) {
+  // 32 bytes for each partition: 0xaa 0x50, type, subtype, address, size, name
+  for (let i = 0; partitionTable.readUInt16LE(i) === 0x50aa; i += 32) {
+    const [type, subtype] = partitionTable.subarray(i + 2);
+    if (type === 1 && subtype === 0) return partitionTable.readUInt32LE(i + 4);
+  }
 }
 
 function calcProceed(stepName: FlashStepName, percentage: number) {

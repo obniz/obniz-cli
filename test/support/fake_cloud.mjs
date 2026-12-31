@@ -95,8 +95,36 @@ const setting = (indicationId, status) => ({
   },
 });
 
+/** A partition table with the type, subtype, address and size of each partition. */
+const partitionTable = (...partitions) =>
+  Buffer.concat([
+    ...partitions.map(([type, subtype, address, size]) => {
+      const entry = Buffer.alloc(32);
+      entry.set([0xaa, 0x50, type, subtype]);
+      entry.writeUInt32LE(address, 4);
+      entry.writeUInt32LE(size, 8);
+      return entry;
+    }),
+    Buffer.alloc(32, 0xff),
+  ]);
+
+// Settings, obnizOS and OTA data. Some old versions have the OTA data behind obnizOS.
+const PARTITION_TABLES = {
+  partition: partitionTable(
+    [1, 2, 0x9000, 0x4000],
+    [1, 0, 0xd000, 0x2000],
+    [0, 0, 0x10000, 0x140000],
+  ),
+  partition_old: partitionTable(
+    [1, 2, 0x9000, 0x6000],
+    [0, 0, 0x10000, 0x150000],
+    [1, 0, 0x2b0000, 0x2000],
+  ),
+};
+
 /** Firmware content that depends on the name, so that mixed-up files are noticed. */
 export const firmware = (name) =>
+  PARTITION_TABLES[name] ??
   Buffer.concat(
     Array.from({ length: 600 }, (_, i) =>
       createHash("sha256").update(`${name}${i}`).digest(),
@@ -139,13 +167,17 @@ export async function startFakeCloud(
     }),
     hardwares: () => [{ hardware: HARDWARE }, { hardware: "m5stickc" }],
     os: () =>
-      ["8.0.0-beta.1", VERSION, "7.0.0"].map((version) => ({
-        version,
-        app_url: `${url}/firmware/app`,
-        bootloader_url: `${url}/firmware/bootloader`,
-        partition_url: `${url}/firmware/partition`,
-        isPublic: true,
-      })),
+      ["8.0.0-beta.1", VERSION, "7.0.0"].map((version) => {
+        const isOld = version === "7.0.0";
+        return {
+          version,
+          app_url: `${url}/firmware/app`,
+          bootloader_url: `${url}/firmware/bootloader`,
+          partition_url: `${url}/firmware/partition${isOld ? "_old" : ""}`,
+          ota_data_initial_url: isOld ? null : `${url}/firmware/ota_data`,
+          isPublic: true,
+        };
+      }),
     // Like the real one, it uses only the first condition, and an ID that it cannot read is none.
     devices: ({ first = 5, skip, id, hw, status, serialCode }) => {
       const matches = /^\d{4}-\d{4}$/.test(id)
