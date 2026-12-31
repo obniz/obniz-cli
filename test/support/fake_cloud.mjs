@@ -123,13 +123,20 @@ const PARTITION_TABLES = {
 };
 
 /** Firmware content that depends on the name, so that mixed-up files are noticed. */
-export const firmware = (name) =>
-  PARTITION_TABLES[name] ??
-  Buffer.concat(
+export const firmware = (name) => {
+  if (PARTITION_TABLES[name]) return PARTITION_TABLES[name];
+  const content = Buffer.concat(
     Array.from({ length: 600 }, (_, i) =>
       createHash("sha256").update(`${name}${i}`).digest(),
     ),
   );
+  // Programs say for which chip they are.
+  if (/^(app|bootloader)/.test(name)) {
+    content[0] = 0xe9;
+    content.writeUInt16LE(name.endsWith("_c3") ? 5 : 0, 12);
+  }
+  return content;
+};
 
 /** The settings that the only app has. */
 const APP_SETTINGS = ["interval", "place"];
@@ -166,13 +173,14 @@ export async function startFakeCloud(
       user: "read",
     }),
     hardwares: () => [{ hardware: HARDWARE }, { hardware: "m5stickc" }],
-    os: () =>
+    os: ({ hardware }) =>
       ["8.0.0-beta.1", VERSION, "7.0.0"].map((version) => {
         const isOld = version === "7.0.0";
+        const chip = hardware === "blewifi_gw2" ? "_c3" : "";
         return {
           version,
-          app_url: `${url}/firmware/app`,
-          bootloader_url: `${url}/firmware/bootloader`,
+          app_url: `${url}/firmware/app${chip}`,
+          bootloader_url: `${url}/firmware/bootloader${chip}`,
           partition_url: `${url}/firmware/partition${isOld ? "_old" : ""}`,
           ota_data_initial_url: isOld ? null : `${url}/firmware/ota_data`,
           isPublic: true,

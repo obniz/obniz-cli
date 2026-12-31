@@ -75,9 +75,37 @@ describe.concurrent("os:flash", () => {
     );
     expect(code).toBe(0);
     expect(device).toContainEqual(
-      expect.objectContaining(written("bootloader", 0)),
+      expect.objectContaining(
+        written("bootloader", 0, firmware("bootloader_c3")),
+      ),
     );
   });
+
+  test.each([
+    [["os", "flash"], "esp32c3", "esp32w", "ESP32-C3"],
+    [["os", "flash", "-h", "blewifi_gw2"], undefined, "blewifi_gw2", "ESP32"],
+    [["os", "flash-create"], "esp32c3", "esp32w", "ESP32-C3"],
+  ])(
+    "%j refuses an obnizOS for another chip",
+    async (command, chip, hardware, name) => {
+      const cloud = await fakeCloud();
+      const { code, stderr, device } = await runCli([...command, "-p", PORT], {
+        cloud,
+        env,
+        device: { ...WITH_OS, chip },
+      });
+      expect(stderr).toContain(
+        `error: obnizOS 7.1.0 for ${hardware} does not run on the connected chip, an ${name}. Nothing was written.`,
+      );
+      expect(code).toBe(2);
+      expect(types(device)).not.toContain("write");
+      // It goes on with what it has.
+      expect(types(device).at(-1)).toBe("boot");
+      expect(cloud.requests.map(({ field }) => field)).not.toContain(
+        "createDevice",
+      );
+    },
+  );
 
   test("writes empty OTA data if obniz Cloud has none, to the place that the version has for it", async () => {
     const { code, device } = await runCli(
