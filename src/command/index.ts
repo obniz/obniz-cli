@@ -2,6 +2,7 @@ import { ApiMutateCommand, ApiQueryCommand } from "./api/request.js";
 import { AppConfigCommand } from "./app/config.js";
 import { AppInstallCommand } from "./app/install.js";
 import { AppUninstallCommand } from "./app/uninstall.js";
+import { CompletionCommand } from "./completion.js";
 import { BleScanCommand } from "./control/ble.js";
 import { DisplayClearCommand, DisplayPrintCommand } from "./control/display.js";
 import { I2cReadCommand, I2cWriteCommand } from "./control/i2c.js";
@@ -92,4 +93,5 @@ export const commands: Command[] = [
   SerialPortsCommand,
   ApiQueryCommand,
   ApiMutateCommand,
+  CompletionCommand,
 ];
