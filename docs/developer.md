@@ -72,6 +72,28 @@ codex plugin add obniz-cli@obniz
 
 書き込みやデバイスとのやり取りを変えたときは、実物のデバイスでも確かめてください。
 
+## リリース
+
+1. バージョンを上げる PR を作ります。Codex のプラグインも同じバージョンにします。違っているとテストが失敗します。
+
+   ```shell
+   npm version 1.2.3 --no-git-tag-version
+   # skills/.codex-plugin/plugin.json の version も 1.2.3 にする
+   ```
+
+2. PR を `master` にマージし、`master` から npm に公開します。`dist` は公開のときに作り直されます。
+
+   ```shell
+   git switch master
+   git pull
+   npm ci
+   npm publish
+   ```
+
+3. GitHub で `v1.2.3` の Release を作り、変更点を書きます。タグも一緒に作られます。
+
+Skill は npm ではなく、`master` から直接配られます。公開が遅れると、まだ使えないコマンドの説明が先に利用者へ届きます。コマンドを増やしたら、早めに公開してください。
+
 ## 環境変数
 
 | 名前                  |                                          |
